@@ -10,7 +10,7 @@ export default tseslint.config(
   // Type-aware quality rules for the TypeScript sources. Formatting is owned by
   // Prettier, so only logic/correctness rules live here.
   {
-    files: ["ts/**/*.ts"],
+    files: ["src/**/*.ts"],
     extends: [js.configs.recommended, ...tseslint.configs.recommendedTypeChecked],
     plugins: { "simple-import-sort": simpleImportSort },
     languageOptions: {
@@ -50,7 +50,7 @@ export default tseslint.config(
   // chart.ts wraps the untyped `google` global loaded from a CDN. The unsafe-*
   // and no-explicit-any rules are noise at that boundary, not real defects.
   {
-    files: ["ts/chart.ts"],
+    files: ["src/chart.ts"],
     rules: {
       "@typescript-eslint/no-explicit-any": "off",
       "@typescript-eslint/no-unsafe-assignment": "off",

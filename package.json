@@ -1,30 +1,40 @@
 {
-    "name": "market-sim",
-    "version": "1.0.0",
-    "description": "",
-    "main": "./js/main.js",
-    "scripts": {
-        "init-ts": "tsc --init",
-        "watch-ts": "tsc -w",
-        "watch-sass": "sass --watch --no-source-map --style=compressed style.scss style.css",
-        "dev": "concurrently --kill-others 'npm:watch-*' 'live-server --port=3000'",
-        "build": "tsc && sass --no-source-map --style=compressed style.scss style.css"
-    },
-    "repository": {
-        "type": "git",
-        "url": "git+https://github.com/bingyangchen/market-sim.git"
-    },
-    "keywords": [],
-    "author": "Bing-Yang Chen",
-    "license": "MIT",
-    "bugs": {
-        "url": "https://github.com/bingyangchen/market-sim/issues"
-    },
-    "homepage": "https://github.com/bingyangchen/market-sim#readme",
-    "devDependencies": {
-        "concurrently": "^8.2.2",
-        "live-server": "^1.2.2",
-        "sass": "^1.89.1",
-        "typescript": "^5.8.3"
-    }
+  "name": "market-sim",
+  "version": "1.0.0",
+  "description": "",
+  "main": "./js/main.js",
+  "scripts": {
+    "init-ts": "tsc --init",
+    "watch-ts": "tsc -w",
+    "watch-sass": "sass --watch --no-source-map --style=compressed style.scss style.css",
+    "dev": "concurrently --kill-others 'npm:watch-*' 'live-server --port=3000'",
+    "build": "tsc && sass --no-source-map --style=compressed style.scss style.css",
+    "lint": "eslint ts",
+    "lint:fix": "eslint ts --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bingyangchen/market-sim.git"
+  },
+  "keywords": [],
+  "author": "Bing-Yang Chen",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/bingyangchen/market-sim/issues"
+  },
+  "homepage": "https://github.com/bingyangchen/market-sim#readme",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "concurrently": "^8.2.2",
+    "eslint": "^10.5.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-simple-import-sort": "^13.0.0",
+    "live-server": "^1.2.2",
+    "prettier": "^3.8.4",
+    "sass": "^1.89.1",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.61.1"
+  }
 }

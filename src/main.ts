@@ -113,7 +113,7 @@ function start(): void {
     disablePauseInput();
     market = new Market(INITIAL_EQ);
     renderer = new CanvasRenderer(canvas);
-    marketEqChartDrawer = new MarketEqChart(marketEqChart);
+    marketEqChartDrawer = new MarketEqChart(marketEqChart, INITIAL_EQ);
     curveChartDrawer = new DSCurveChart(curveChart);
     surplusChartDrawer = new SurplusChart(surplusChart);
     marketEqData = [["Day", "Mkt. Eq."]];

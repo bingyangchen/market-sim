@@ -47,20 +47,6 @@ export default tseslint.config(
     },
   },
 
-  // chart.ts wraps the untyped `google` global loaded from a CDN. The unsafe-*
-  // and no-explicit-any rules are noise at that boundary, not real defects.
-  {
-    files: ["src/chart.ts"],
-    rules: {
-      "@typescript-eslint/no-explicit-any": "off",
-      "@typescript-eslint/no-unsafe-assignment": "off",
-      "@typescript-eslint/no-unsafe-member-access": "off",
-      "@typescript-eslint/no-unsafe-call": "off",
-      "@typescript-eslint/no-unsafe-argument": "off",
-      "@typescript-eslint/no-unsafe-return": "off",
-    },
-  },
-
   // Must come last: turn off any stylistic rules that would fight Prettier.
   prettier,
 );

@@ -7,6 +7,7 @@ import { CanvasRenderer } from "./renderer.js";
 
 const INITIAL_EQ = 100;
 const DEFAULT_PAUSE_TIME = 40;
+const ANIMATION_MIN_MS = 40;
 
 const canvas = document.getElementById("animation-field");
 const marketEqChart = document.getElementById("market-eq-chart");
@@ -19,6 +20,7 @@ const numOfConsumerShow = document.getElementById("consumer-num-show");
 const numOfSupplierInput = document.getElementById("number-of-supplier");
 const numOfSupplierShow = document.getElementById("supplier-num-show");
 const pauseTimeInput = document.getElementById("pause-time");
+const pauseTimeShow = document.getElementById("pause-time-show");
 const allTabs = document.getElementsByClassName("tab");
 const allInfoCharts = document.getElementsByClassName("info-chart");
 
@@ -46,12 +48,14 @@ function frame(now: number): void {
     beginDay(now);
     elapsed = 0;
   }
-  const phase = Math.min(3, Math.floor(elapsed / (pauseTime / 4)));
-  if (phase !== currentPhase) {
-    currentPhase = phase;
-    applyPhase(phase, now);
+  if (pauseTime >= ANIMATION_MIN_MS) {
+    const phase = Math.min(3, Math.floor(elapsed / (pauseTime / 4)));
+    if (phase !== currentPhase) {
+      currentPhase = phase;
+      applyPhase(phase, now);
+    }
+    renderer.tick(now);
   }
-  renderer.tick(now);
   rafId = requestAnimationFrame(frame);
 }
 
@@ -109,8 +113,8 @@ function start(): void {
     surplusChart instanceof HTMLElement &&
     curveChart instanceof HTMLElement
   ) {
-    readPauseTime();
-    disablePauseInput();
+    document.body.classList.remove("setup");
+    applyPauseTime();
     market = new Market(INITIAL_EQ);
     renderer = new CanvasRenderer(canvas);
     marketEqChartDrawer = new MarketEqChart(marketEqChart, INITIAL_EQ);
@@ -139,15 +143,13 @@ function resume(): void {
   rafId = requestAnimationFrame(frame);
 }
 
-function readPauseTime(): void {
+function applyPauseTime(): void {
   if (pauseTimeInput instanceof HTMLInputElement) {
     const parsed = parseInt(pauseTimeInput.value);
     pauseTime = isNaN(parsed) || parsed <= 0 ? DEFAULT_PAUSE_TIME : parsed;
+    syncSlider(pauseTimeInput, pauseTimeShow);
+    document.body.classList.toggle("animation-hidden", pauseTime < ANIMATION_MIN_MS);
   }
-}
-
-function disablePauseInput(): void {
-  if (pauseTimeInput instanceof HTMLInputElement) pauseTimeInput.disabled = true;
 }
 
 function highlightTab(e: Event): void {
@@ -178,19 +180,30 @@ function initAllUserInputs(): void {
     numOfSupplierInput.step = "1";
     numOfSupplierInput.value = "30";
 
+    pauseTimeInput.min = "20";
+    pauseTimeInput.max = "1000";
+    pauseTimeInput.step = "5";
     pauseTimeInput.value = String(DEFAULT_PAUSE_TIME);
   }
 }
 
+function syncSlider(input: HTMLInputElement, show: Element | null): void {
+  if (show !== null) show.textContent = input.value;
+  const min = Number(input.min);
+  const max = Number(input.max);
+  const pct = max > min ? ((Number(input.value) - min) / (max - min)) * 100 : 0;
+  input.style.setProperty("--pct", `${pct}%`);
+}
+
 function updateConsumerNum(): void {
-  if (numOfConsumerShow !== null && numOfConsumerInput instanceof HTMLInputElement) {
-    numOfConsumerShow.innerHTML = numOfConsumerInput.value;
+  if (numOfConsumerInput instanceof HTMLInputElement) {
+    syncSlider(numOfConsumerInput, numOfConsumerShow);
   }
 }
 
 function updateSupplierNum(): void {
-  if (numOfSupplierShow !== null && numOfSupplierInput instanceof HTMLInputElement) {
-    numOfSupplierShow.innerHTML = numOfSupplierInput.value;
+  if (numOfSupplierInput instanceof HTMLInputElement) {
+    syncSlider(numOfSupplierInput, numOfSupplierShow);
   }
 }
 
@@ -219,10 +232,12 @@ function addAllEventListeners(): void {
     runPauseBtn !== null &&
     clearBtn !== null &&
     numOfConsumerInput !== null &&
-    numOfSupplierInput !== null
+    numOfSupplierInput !== null &&
+    pauseTimeInput !== null
   ) {
     numOfConsumerInput.addEventListener("input", updateConsumerNum);
     numOfSupplierInput.addEventListener("input", updateSupplierNum);
+    pauseTimeInput.addEventListener("input", applyPauseTime);
     runPauseBtn.addEventListener("click", start);
     clearBtn.addEventListener("click", () => location.reload());
   }
@@ -231,4 +246,5 @@ function addAllEventListeners(): void {
 initAllUserInputs();
 updateConsumerNum();
 updateSupplierNum();
+applyPauseTime();
 addAllEventListeners();

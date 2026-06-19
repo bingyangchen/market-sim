@@ -41,7 +41,8 @@ type Option = ComposeOption<
 
 // Design tokens. The two market roles reuse the exact hues of the canvas dots
 // so the animation and the charts read as one visual system.
-const FONT = '"Franklin Gothic Medium", "Arial Narrow", Arial, sans-serif';
+const FONT =
+  'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 const INK = "#2b333b"; // primary text
 const INK_SOFT = "#9aa6b2"; // axis labels, secondary text
 const HAIRLINE = "#edf0f4"; // split lines

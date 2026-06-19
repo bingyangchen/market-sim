@@ -8,8 +8,17 @@
     <title>MarketSim</title>
   </head>
 
-  <body>
+  <body class="setup">
     <canvas id="animation-field"></canvas>
+    <div id="animation-mask">
+      <div class="mask-card">
+        <p class="mask-title">Animation hidden</p>
+        <p class="mask-sub">
+          The market is updating too fast to animate. Set pause time to 40&nbsp;ms or
+          higher to watch the agents trade.
+        </p>
+      </div>
+    </div>
     <div id="right-side">
       <div id="market-eq-chart"></div>
       <div class="tab-container">
@@ -21,24 +30,54 @@
       <div id="surplus-chart" class="info-chart active"></div>
       <div id="demand-supply-chart" class="info-chart"></div>
       <div id="control-bar">
+        <div id="setup-intro">
+          <h1>Market Simulation</h1>
+          <p>
+            Set how many buyers and sellers enter the market, then run it to watch them
+            discover a price.
+          </p>
+        </div>
         <div id="parameter-field">
-          <div>
-            <span id="consumer-num-show"></span>
-            <span>Consumers</span>
+          <div class="param">
+            <div class="param-head">
+              <span class="param-label">Consumers</span>
+              <span
+                id="consumer-num-show"
+                class="param-value param-value--consumer"
+              ></span>
+            </div>
+            <input
+              id="number-of-consumer"
+              class="slider slider--consumer"
+              type="range"
+            />
           </div>
-          <div>
-            <input id="number-of-consumer" type="range" />
+          <div class="param">
+            <div class="param-head">
+              <span class="param-label">Suppliers</span>
+              <span
+                id="supplier-num-show"
+                class="param-value param-value--supplier"
+              ></span>
+            </div>
+            <input
+              id="number-of-supplier"
+              class="slider slider--supplier"
+              type="range"
+            />
           </div>
-          <div>
-            <span id="supplier-num-show"></span>
-            <span>Suppliers</span>
-          </div>
-          <div>
-            <input id="number-of-supplier" type="range" />
-          </div>
-          <div>
-            <span>Pause Time (ms)</span>
-            <input id="pause-time" type="text" />
+          <div class="param">
+            <div class="param-head">
+              <span class="param-label">Pause time</span>
+              <span class="param-value-group">
+                <span
+                  id="pause-time-show"
+                  class="param-value param-value--neutral"
+                ></span>
+                <span class="param-unit">ms</span>
+              </span>
+            </div>
+            <input id="pause-time" class="slider slider--neutral" type="range" />
           </div>
         </div>
         <div id="btn-field">

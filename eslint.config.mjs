@@ -21,6 +21,21 @@ export default tseslint.config(
       "simple-import-sort/exports": "error",
       "@typescript-eslint/prefer-nullish-coalescing": "error",
       "@typescript-eslint/prefer-optional-chain": "error",
+      "@typescript-eslint/explicit-member-accessibility": [
+        "error",
+        { accessibility: "explicit" },
+      ],
+      "padding-line-between-statements": [
+        "error",
+        { blankLine: "always", prev: "function", next: "function" },
+        { blankLine: "always", prev: "class", next: "class" },
+        { blankLine: "always", prev: "export", next: "export" },
+      ],
+      "lines-between-class-members": [
+        "error",
+        "always",
+        { exceptAfterSingleLine: true },
+      ],
       "@typescript-eslint/no-unused-vars": [
         "error",
         {

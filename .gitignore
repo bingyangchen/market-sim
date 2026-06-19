@@ -546,3 +546,5 @@ FodyWeavers.xsd
 
 # MarketSim build artifacts (Vite transpiles on the fly; nothing is committed)
 dist/
+
+.claude/launch.json

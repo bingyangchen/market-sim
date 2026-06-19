@@ -2,13 +2,12 @@
   "name": "market-sim",
   "version": "1.0.0",
   "description": "",
-  "main": "./js/main.js",
+  "type": "module",
   "scripts": {
-    "init-ts": "tsc --init",
-    "watch-ts": "tsc -w",
-    "watch-sass": "sass --watch --no-source-map --style=compressed style.scss style.css",
-    "dev": "concurrently --kill-others 'npm:watch-*' 'live-server --port=3000'",
-    "build": "tsc && sass --no-source-map --style=compressed style.scss style.css",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
     "lint": "eslint ts",
     "lint:fix": "eslint ts --fix",
     "format": "prettier --write .",
@@ -27,14 +26,13 @@
   "homepage": "https://github.com/bingyangchen/market-sim#readme",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "concurrently": "^10.0.3",
     "eslint": "^10.5.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-simple-import-sort": "^13.0.0",
-    "live-server": "^1.2.2",
     "prettier": "^3.8.4",
     "sass": "^1.101.0",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.61.1"
+    "typescript-eslint": "^8.61.1",
+    "vite": "^8.0.16"
   }
 }

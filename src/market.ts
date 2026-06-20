@@ -1,6 +1,5 @@
 import { Consumer, Supplier } from "./individual.js";
-import { MyMath } from "./myMath.js";
-import { PriceMachine } from "./priceMachine.js";
+import { MathUtils } from "./myMath.js";
 
 export type MatchPhase = 1 | 2;
 
@@ -27,40 +26,39 @@ interface DayAccumulator {
 }
 
 export class Market {
-  private _pm: PriceMachine;
-  private _consumers: Consumer[];
-  private _suppliers: Supplier[];
+  readonly #equilibrium: number;
+  #consumers: Consumer[];
+  #suppliers: Supplier[];
 
-  public constructor(initialEq: number) {
-    this._pm = new PriceMachine(initialEq);
-    this._consumers = [];
-    this._suppliers = [];
+  public constructor(initialEquilibrium: number) {
+    this.#equilibrium = initialEquilibrium;
+    this.#consumers = [];
+    this.#suppliers = [];
   }
 
-  public get consumers(): readonly Consumer[] {
-    return this._consumers;
-  }
-
-  public get suppliers(): readonly Supplier[] {
-    return this._suppliers;
+  private generatePrice(): number {
+    return Math.min(
+      this.#equilibrium * 2,
+      Math.max(1, MathUtils.normalSample(this.#equilibrium, this.#equilibrium / 2)),
+    );
   }
 
   public setPopulation(consumerNum: number, supplierNum: number): void {
-    while (this._consumers.length < consumerNum) {
-      const [payable] = this._pm.genPayableSellable();
-      this._consumers.push(new Consumer(this._consumers.length, payable));
+    while (this.#consumers.length < consumerNum) {
+      const payable = this.generatePrice();
+      this.#consumers.push(new Consumer(this.#consumers.length, payable));
     }
-    this._consumers.length = consumerNum;
-    while (this._suppliers.length < supplierNum) {
-      const [, sellable] = this._pm.genPayableSellable();
-      this._suppliers.push(new Supplier(this._suppliers.length, sellable));
+    this.#consumers.length = consumerNum;
+    while (this.#suppliers.length < supplierNum) {
+      const sellable = this.generatePrice();
+      this.#suppliers.push(new Supplier(this.#suppliers.length, sellable));
     }
-    this._suppliers.length = supplierNum;
+    this.#suppliers.length = supplierNum;
   }
 
   public step(): DayResult {
-    for (const c of this._consumers) c.dealt = false;
-    for (const s of this._suppliers) s.dealt = false;
+    for (const c of this.#consumers) c.dealt = false;
+    for (const s of this.#suppliers) s.dealt = false;
 
     const curveData = this.buildCurveData();
     const acc: DayAccumulator = {
@@ -71,20 +69,20 @@ export class Market {
     };
 
     // Phase 1: match every consumer against every supplier.
-    this.match(1, this._consumers, this._suppliers, acc);
+    this.match(1, this.#consumers, this.#suppliers, acc);
 
     // Phase 2: leftovers get one more try against other leftovers.
-    const undealtConsumers = this._consumers.filter((c) => !c.dealt);
-    const undealtSuppliers = this._suppliers.filter((s) => !s.dealt);
+    const undealtConsumers = this.#consumers.filter((c) => !c.dealt);
+    const undealtSuppliers = this.#suppliers.filter((s) => !s.dealt);
     this.match(2, undealtConsumers, undealtSuppliers, acc);
 
     // Learning: deals raise aggressiveness, misses lower it.
-    for (const c of this._consumers) if (!c.dealt) c.failedToDeal();
-    for (const s of this._suppliers) if (!s.dealt) s.failedToDeal();
+    for (const c of this.#consumers) if (!c.dealt) c.failedToDeal();
+    for (const s of this.#suppliers) if (!s.dealt) s.failedToDeal();
 
     // Re-price for the next day using the updated aggressiveness.
-    for (const c of this._consumers) c.bid();
-    for (const s of this._suppliers) s.ask();
+    for (const c of this.#consumers) c.bid();
+    for (const s of this.#suppliers) s.ask();
 
     return {
       matches: acc.matches,
@@ -101,8 +99,8 @@ export class Market {
     suppliers: readonly Supplier[],
     acc: DayAccumulator,
   ): void {
-    const shuffledConsumers = MyMath.suffleArray([...consumers]);
-    const shuffledSuppliers = MyMath.suffleArray([...suppliers]);
+    const shuffledConsumers = MathUtils.suffleArray([...consumers]);
+    const shuffledSuppliers = MathUtils.suffleArray([...suppliers]);
     const available = [...shuffledSuppliers];
 
     for (let i = 0; i < shuffledConsumers.length; i++) {
@@ -142,10 +140,10 @@ export class Market {
   }
 
   private buildCurveData(): (number[] | string[])[] {
-    const bids = this._consumers.map((c) => c.bidPrice).sort((a, b) => b - a);
-    const asks = this._suppliers.map((s) => s.askPrice).sort((a, b) => a - b);
-    const payables = this._consumers.map((c) => c.maxPayable).sort((a, b) => b - a);
-    const sellables = this._suppliers.map((s) => s.minSellable).sort((a, b) => a - b);
+    const bids = this.#consumers.map((c) => c.bidPrice).sort((a, b) => b - a);
+    const asks = this.#suppliers.map((s) => s.askPrice).sort((a, b) => a - b);
+    const payables = this.#consumers.map((c) => c.maxPayable).sort((a, b) => b - a);
+    const sellables = this.#suppliers.map((s) => s.minSellable).sort((a, b) => a - b);
     const rows: (number[] | string[])[] = [["Q", "d", "s", "D", "S"]];
     const maxLoop = Math.max(bids.length, asks.length);
     for (let q = 0; q < maxLoop; q++) {

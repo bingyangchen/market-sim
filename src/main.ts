@@ -2,7 +2,7 @@ import "./style.scss";
 
 import { DSCurveChart, MarketEqChart, SurplusChart } from "./chart.js";
 import { type DayResult, Market } from "./market.js";
-import { MyMath } from "./myMath.js";
+import { MathUtils } from "./myMath.js";
 import { CanvasRenderer } from "./renderer.js";
 
 const INITIAL_EQ = 100;
@@ -97,7 +97,7 @@ function updateCharts(result: DayResult): void {
 
 function pushEquilibrium(dealPrices: number[]): void {
   if (dealPrices.length > 0) {
-    marketEqData.push([marketEqData.length, MyMath.mid(dealPrices)]);
+    marketEqData.push([marketEqData.length, MathUtils.mid(dealPrices)]);
   } else if (marketEqData.length === 1) {
     marketEqData.push([marketEqData.length, INITIAL_EQ]);
   } else {

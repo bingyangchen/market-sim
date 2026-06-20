@@ -1,4 +1,4 @@
-export class MyMath {
+export class MathUtils {
   public static suffleArray<T>(anArray: T[]): T[] {
     for (let i = anArray.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));

@@ -1,4 +1,4 @@
-import { MyMath } from "./myMath.js";
+import { MathUtils } from "./myMath.js";
 
 export abstract class Individual {
   public readonly id: number;
@@ -7,7 +7,7 @@ export abstract class Individual {
 
   public constructor(id: number) {
     this.id = id;
-    this._aggressiveness = MyMath.oneTailNormalSample(0, 0.25, "right");
+    this._aggressiveness = MathUtils.oneTailNormalSample(0, 0.25, "right");
     this._dealt = false;
   }
 

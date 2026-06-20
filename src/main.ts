@@ -1,4 +1,4 @@
-import "../style.scss";
+import "./style.scss";
 
 import { DSCurveChart, MarketEqChart, SurplusChart } from "./chart.js";
 import { type DayResult, Market } from "./market.js";

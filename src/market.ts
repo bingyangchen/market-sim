@@ -10,12 +10,20 @@ export interface MatchEvent {
   dealt: boolean;
 }
 
+export interface CurvePoint {
+  quantity: number;
+  bid: number;
+  ask: number;
+  maxPayable: number;
+  minSellable: number;
+}
+
 export interface DayResult {
   matches: MatchEvent[];
   dealPrices: number[];
   consumerSurplus: number;
   producerSurplus: number;
-  curveData: (number[] | string[])[];
+  curveData: CurvePoint[];
 }
 
 interface DayAccumulator {
@@ -139,21 +147,24 @@ export class Market {
     }
   }
 
-  private buildCurveData(): (number[] | string[])[] {
+  private buildCurveData(): CurvePoint[] {
     const bids = this.#consumers.map((c) => c.bidPrice).sort((a, b) => b - a);
     const asks = this.#suppliers.map((s) => s.askPrice).sort((a, b) => a - b);
     const payables = this.#consumers.map((c) => c.maxPayable).sort((a, b) => b - a);
     const sellables = this.#suppliers.map((s) => s.minSellable).sort((a, b) => a - b);
-    const rows: (number[] | string[])[] = [["Q", "d", "s", "D", "S"]];
-    const maxLoop = Math.max(bids.length, asks.length);
-    for (let q = 0; q < maxLoop; q++) {
-      const pd = q < bids.length ? bids[q] : bids[bids.length - 1];
-      const payable = q < payables.length ? payables[q] : payables[payables.length - 1];
-      const ps = q < asks.length ? asks[q] : asks[asks.length - 1];
-      const sellable =
-        q < sellables.length ? sellables[q] : sellables[sellables.length - 1];
-      rows.push([q, pd, ps, payable, sellable]);
+    const at = (values: number[], index: number): number =>
+      values[Math.min(index, values.length - 1)];
+    const points: CurvePoint[] = [];
+    const quantityCount = Math.max(bids.length, asks.length);
+    for (let quantity = 0; quantity < quantityCount; quantity++) {
+      points.push({
+        quantity,
+        bid: at(bids, quantity),
+        ask: at(asks, quantity),
+        maxPayable: at(payables, quantity),
+        minSellable: at(sellables, quantity),
+      });
     }
-    return rows;
+    return points;
   }
 }

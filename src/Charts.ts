@@ -19,6 +19,8 @@ import type { ComposeOption, EChartsType } from "echarts/core";
 import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 
+import type { CurvePoint } from "./Market";
+
 echarts.use([
   LineChart,
   BarChart,
@@ -85,7 +87,7 @@ echarts.registerTheme("marketsim", {
   },
 });
 
-function formatter(value: unknown): string {
+function formatTooltipValue(value: unknown): string {
   return typeof value === "number" ? value.toFixed(1) : String(value);
 }
 
@@ -158,22 +160,14 @@ abstract class Chart {
 
 export class EquilibriumHistoryLineChart extends Chart {
   readonly #equilibrium: number;
-  readonly #points: number[][] = [];
-  #consumed = 1; // skip the header row of the incoming source array
 
   public constructor(element: HTMLElement, equilibrium: number) {
     super(element);
     this.#equilibrium = equilibrium;
   }
 
-  public drawChart(dataIn: (number | string)[][]): void {
-    this.update(() => {
-      for (; this.#consumed < dataIn.length; this.#consumed++) {
-        const row = dataIn[this.#consumed];
-        this.#points.push([Number(row[0]), Number(row[1])]);
-      }
-      return { series: [{ type: "line", data: this.#points }] };
-    });
+  public render(data: number[][]): void {
+    this.update(() => ({ series: [{ type: "line", data }] }));
   }
 
   protected buildStaticOption(): Option {
@@ -184,7 +178,7 @@ export class EquilibriumHistoryLineChart extends Chart {
       tooltip: {
         trigger: "axis",
         axisPointer: { type: "line", lineStyle: { color: AXIS_LINE, width: 1 } },
-        valueFormatter: formatter,
+        valueFormatter: formatTooltipValue,
       },
       xAxis: {
         type: "value",
@@ -233,29 +227,22 @@ export class SupplyDemandCurve extends Chart {
     this.#equilibrium = equilibrium;
   }
 
-  public drawChart(dataIn: (number[] | string[])[]): void {
-    this.update(() => {
-      const bid: number[][] = [];
-      const ask: number[][] = [];
-      const payable: number[][] = [];
-      const sellable: number[][] = [];
-      for (let i = 1; i < dataIn.length; i++) {
-        const row = dataIn[i] as number[];
-        bid.push([row[0], row[1]]);
-        ask.push([row[0], row[2]]);
-        payable.push([row[0], row[3]]);
-        sellable.push([row[0], row[4]]);
-      }
-      return {
-        xAxis: { max: Math.max(1, dataIn.length - 2) },
-        series: [
-          { type: "line", data: bid },
-          { type: "line", data: ask },
-          { type: "line", data: payable },
-          { type: "line", data: sellable },
-        ],
-      };
-    });
+  public render(curveData: CurvePoint[]): void {
+    this.update(() => ({
+      xAxis: { max: Math.max(1, curveData.length - 1) },
+      series: [
+        { type: "line", data: curveData.map((point) => [point.quantity, point.bid]) },
+        { type: "line", data: curveData.map((point) => [point.quantity, point.ask]) },
+        {
+          type: "line",
+          data: curveData.map((point) => [point.quantity, point.maxPayable]),
+        },
+        {
+          type: "line",
+          data: curveData.map((point) => [point.quantity, point.minSellable]),
+        },
+      ],
+    }));
   }
 
   protected buildStaticOption(): Option {
@@ -270,7 +257,7 @@ export class SupplyDemandCurve extends Chart {
           lineStyle: { color: AXIS_LINE },
           crossStyle: { color: AXIS_LINE },
         },
-        valueFormatter: formatter,
+        valueFormatter: formatTooltipValue,
       },
       xAxis: {
         type: "value",
@@ -291,15 +278,15 @@ export class SupplyDemandCurve extends Chart {
         max: this.#equilibrium * 2,
       },
       series: [
-        SupplyDemandCurve.curveLine("Bid", [], CONSUMER, false),
-        SupplyDemandCurve.curveLine("Ask", [], SUPPLIER, false),
-        SupplyDemandCurve.curveLine("Max payable", [], CONSUMER, true),
-        SupplyDemandCurve.curveLine("Min sellable", [], SUPPLIER, true),
+        SupplyDemandCurve.buildCurveLine("Bid", [], CONSUMER, false),
+        SupplyDemandCurve.buildCurveLine("Ask", [], SUPPLIER, false),
+        SupplyDemandCurve.buildCurveLine("Max payable", [], CONSUMER, true),
+        SupplyDemandCurve.buildCurveLine("Min sellable", [], SUPPLIER, true),
       ],
     };
   }
 
-  private static curveLine(
+  private static buildCurveLine(
     name: string,
     data: number[][],
     color: string,
@@ -322,7 +309,7 @@ export class SupplyDemandCurve extends Chart {
 }
 
 export class SurplusBarChart extends Chart {
-  public drawChart(consumerSurplus: number, producerSurplus: number): void {
+  public render(consumerSurplus: number, producerSurplus: number): void {
     this.update(() => ({
       series: [
         {
@@ -346,7 +333,7 @@ export class SurplusBarChart extends Chart {
     return {
       animation: false,
       grid: { left: 12, right: 16, top: 30, bottom: 10, containLabel: true },
-      tooltip: { trigger: "item", valueFormatter: formatter },
+      tooltip: { trigger: "item", valueFormatter: formatTooltipValue },
       xAxis: {
         type: "category",
         data: ["Consumer", "Producer"],

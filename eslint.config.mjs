@@ -18,6 +18,7 @@ export default tseslint.config(
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
     },
     rules: {
+      curly: ["error", "multi-line"],
       "check-file/filename-naming-convention": [
         "error",
         { "**/*.ts": "PASCAL_CASE" },

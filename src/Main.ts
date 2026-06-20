@@ -1,16 +1,9 @@
-import {
-  EquilibriumHistoryLineChart,
-  SupplyDemandCurve,
-  SurplusBarChart,
-} from "./Charts";
-import { type DailyResult, Market } from "./Market";
-import { MathUtils } from "./MathUtils";
-import { CanvasRenderer } from "./Renderer";
+import { ANIMATION_MIN_MS, SimulationController } from "./Simulation";
 
-const INITIAL_EQ = 100;
 const DEFAULT_PAUSE_TIME = 100;
-const ANIMATION_MIN_MS = 40;
 const SLIDER_TWEEN_MS = 150;
+
+type RunState = "idle" | "running" | "paused";
 
 function requireElement<T extends HTMLElement>(
   id: string,
@@ -24,138 +17,73 @@ function requireElement<T extends HTMLElement>(
 }
 
 const canvas = requireElement("animation-field", HTMLCanvasElement);
-const marketEqChart = requireElement("market-eq-chart", HTMLDivElement);
-const curveChart = requireElement("demand-supply-chart", HTMLDivElement);
-const surplusChart = requireElement("surplus-chart", HTMLDivElement);
-const runPauseBtn = requireElement("run-pause-btn", HTMLButtonElement);
-const clearBtn = requireElement("clear-btn", HTMLButtonElement);
-const numOfConsumerInput = requireElement("number-of-consumer", HTMLInputElement);
-const numOfConsumerText = requireElement("consumer-num-text", HTMLSpanElement);
-const numOfSupplierInput = requireElement("number-of-supplier", HTMLInputElement);
-const numOfSupplierText = requireElement("supplier-num-text", HTMLSpanElement);
+const equilibriumChartElement = requireElement("market-eq-chart", HTMLDivElement);
+const curveChartElement = requireElement("demand-supply-chart", HTMLDivElement);
+const surplusChartElement = requireElement("surplus-chart", HTMLDivElement);
+const runPauseButton = requireElement("run-pause-btn", HTMLButtonElement);
+const clearButton = requireElement("clear-btn", HTMLButtonElement);
+const consumerCountInput = requireElement("number-of-consumer", HTMLInputElement);
+const consumerCountText = requireElement("consumer-num-text", HTMLSpanElement);
+const supplierCountInput = requireElement("number-of-supplier", HTMLInputElement);
+const supplierCountText = requireElement("supplier-num-text", HTMLSpanElement);
 const pauseTimeInput = requireElement("pause-time", HTMLInputElement);
 const pauseTimeText = requireElement("pause-time-text", HTMLSpanElement);
 const allTabs = [...document.querySelectorAll<HTMLElement>(".tab")];
 const allInfoCharts = [...document.querySelectorAll<HTMLElement>(".info-chart")];
 
-let market: Market;
-let renderer: CanvasRenderer;
-let equilibriumHistoryChartDrawer: EquilibriumHistoryLineChart;
-let curveDrawer: SupplyDemandCurve;
-let surplusBarChartDrawer: SurplusBarChart;
-let equilibriumHistory: number[][];
+let runState: RunState = "idle";
 
-let pauseTime = DEFAULT_PAUSE_TIME;
-let running = false;
-let rafId = 0;
-let startedAt: number | null = null;
-let currentPhase = -1;
-let dailyResult: DailyResult | null = null;
-
-function frame(now: number): void {
-  if (!running) return;
-  if (startedAt === null) beginDay(now);
-  let elapsed = now - (startedAt as number);
-  if (elapsed >= pauseTime) {
-    beginDay(now);
-    elapsed = 0;
-  }
-  if (pauseTime >= ANIMATION_MIN_MS) {
-    const phase = Math.min(3, Math.floor(elapsed / (pauseTime / 4)));
-    if (phase !== currentPhase) {
-      currentPhase = phase;
-      applyPhase(phase, now);
-    }
-    renderer.tick(now);
-  }
-  rafId = requestAnimationFrame(frame);
+function readPauseTime(): number {
+  const parsed = parseInt(pauseTimeInput.value);
+  return isNaN(parsed) || parsed <= 0 ? DEFAULT_PAUSE_TIME : parsed;
 }
 
-function beginDay(now: number): void {
-  const consumerCount = parseInt(numOfConsumerInput.value);
-  const supplierCount = parseInt(numOfSupplierInput.value);
-  market.setPopulation(consumerCount, supplierCount);
-  renderer.setPopulation(consumerCount, supplierCount);
+const controller = new SimulationController(
+  {
+    canvas,
+    equilibriumChart: equilibriumChartElement,
+    curveChart: curveChartElement,
+    surplusChart: surplusChartElement,
+  },
+  DEFAULT_PAUSE_TIME,
+);
 
-  dailyResult = market.step();
-
-  pushEquilibrium(dailyResult.dealPrices);
-  curveDrawer.render(dailyResult.curveData);
-  equilibriumHistoryChartDrawer.render(equilibriumHistory);
-  surplusBarChartDrawer.render(
-    dailyResult.consumerSurplus,
-    dailyResult.producerSurplus,
+function pushPopulation(): void {
+  controller.setPopulation(
+    parseInt(consumerCountInput.value),
+    parseInt(supplierCountInput.value),
   );
-  startedAt = now;
-  currentPhase = -1;
-}
-
-function applyPhase(phase: number, now: number): void {
-  if (dailyResult === null) return;
-  const duration = pauseTime / 4;
-  if (phase === 0) renderer.scatterAll(now, duration);
-  else if (phase === 1)
-    renderer.gatherToSuppliers(dailyResult.matches, 1, now, duration);
-  else if (phase === 2)
-    renderer.gatherToSuppliers(dailyResult.matches, 2, now, duration);
-  else renderer.sendHome(now, duration);
-}
-
-function pushEquilibrium(dealPrices: number[]): void {
-  const day = equilibriumHistory.length + 1;
-  let price: number;
-  if (dealPrices.length > 0) {
-    price = MathUtils.mid(dealPrices);
-  } else if (equilibriumHistory.length === 0) {
-    price = INITIAL_EQ;
-  } else {
-    price = equilibriumHistory[equilibriumHistory.length - 1][1];
-  }
-  equilibriumHistory.push([day, price]);
-}
-
-function start(): void {
-  document.body.classList.remove("setup");
-  applyPauseTime();
-  market = new Market(INITIAL_EQ);
-  renderer = new CanvasRenderer(canvas);
-  equilibriumHistoryChartDrawer = new EquilibriumHistoryLineChart(
-    marketEqChart,
-    INITIAL_EQ,
-  );
-  curveDrawer = new SupplyDemandCurve(curveChart, INITIAL_EQ);
-  surplusBarChartDrawer = new SurplusBarChart(surplusChart);
-  equilibriumHistory = [];
-  startedAt = null;
-  currentPhase = -1;
-  dailyResult = null;
-  running = true;
-  changeRunBtnToPauseBtn();
-  rafId = requestAnimationFrame(frame);
-}
-
-function pause(): void {
-  running = false;
-  cancelAnimationFrame(rafId);
-  changePauseBtnToContinueBtn();
-}
-
-function resume(): void {
-  running = true;
-  startedAt = null;
-  changeRunBtnToPauseBtn();
-  rafId = requestAnimationFrame(frame);
 }
 
 function commitPauseTime(value: number): void {
-  pauseTime = value > 0 ? value : DEFAULT_PAUSE_TIME;
+  const pauseTime = value > 0 ? value : DEFAULT_PAUSE_TIME;
+  controller.setPauseTime(pauseTime);
   document.body.classList.toggle("animation-hidden", pauseTime < ANIMATION_MIN_MS);
 }
 
 function applyPauseTime(): void {
-  const parsed = parseInt(pauseTimeInput.value);
-  commitPauseTime(isNaN(parsed) ? DEFAULT_PAUSE_TIME : parsed);
+  commitPauseTime(readPauseTime());
   syncSlider(pauseTimeInput, pauseTimeText);
+}
+
+function handleRunPauseClick(): void {
+  switch (runState) {
+    case "idle":
+      document.body.classList.remove("setup");
+      pushPopulation();
+      controller.start();
+      runState = "running";
+      break;
+    case "running":
+      controller.pause();
+      runState = "paused";
+      break;
+    case "paused":
+      controller.resume();
+      runState = "running";
+      break;
+  }
+  runPauseButton.textContent = runState === "running" ? "PAUSE" : "RUN";
 }
 
 function highlightTab(event: Event): void {
@@ -167,15 +95,15 @@ function highlightTab(event: Event): void {
 }
 
 function initAllUserInputs(): void {
-  numOfConsumerInput.min = "1";
-  numOfConsumerInput.max = "300";
-  numOfConsumerInput.step = "1";
-  numOfConsumerInput.value = "30";
+  consumerCountInput.min = "1";
+  consumerCountInput.max = "300";
+  consumerCountInput.step = "1";
+  consumerCountInput.value = "30";
 
-  numOfSupplierInput.min = "1";
-  numOfSupplierInput.max = "300";
-  numOfSupplierInput.step = "1";
-  numOfSupplierInput.value = "30";
+  supplierCountInput.min = "1";
+  supplierCountInput.max = "300";
+  supplierCountInput.step = "1";
+  supplierCountInput.value = "30";
 
   pauseTimeInput.min = "20";
   pauseTimeInput.max = "1000";
@@ -246,30 +174,18 @@ function smoothBindSlider(
   });
 }
 
-function changeRunBtnToPauseBtn(): void {
-  runPauseBtn.removeEventListener("click", start);
-  runPauseBtn.removeEventListener("click", resume);
-  runPauseBtn.innerHTML = "PAUSE";
-  runPauseBtn.addEventListener("click", pause);
-}
-
-function changePauseBtnToContinueBtn(): void {
-  runPauseBtn.removeEventListener("click", pause);
-  runPauseBtn.innerHTML = "RUN";
-  runPauseBtn.addEventListener("click", resume);
-}
-
 function addAllEventListeners(): void {
   for (const tab of allTabs) tab.addEventListener("click", highlightTab);
-  smoothBindSlider(numOfConsumerInput, numOfConsumerText);
-  smoothBindSlider(numOfSupplierInput, numOfSupplierText);
+  smoothBindSlider(consumerCountInput, consumerCountText, pushPopulation);
+  smoothBindSlider(supplierCountInput, supplierCountText, pushPopulation);
   smoothBindSlider(pauseTimeInput, pauseTimeText, commitPauseTime);
-  runPauseBtn.addEventListener("click", start);
-  clearBtn.addEventListener("click", () => location.reload());
+  runPauseButton.addEventListener("click", handleRunPauseClick);
+  clearButton.addEventListener("click", () => location.reload());
 }
 
 initAllUserInputs();
-syncSlider(numOfConsumerInput, numOfConsumerText);
-syncSlider(numOfSupplierInput, numOfSupplierText);
+syncSlider(consumerCountInput, consumerCountText);
+syncSlider(supplierCountInput, supplierCountText);
 applyPauseTime();
+pushPopulation();
 addAllEventListeners();

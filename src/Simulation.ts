@@ -7,8 +7,6 @@ import { type DayResult, Market } from "./Market";
 import { MathUtils } from "./MathUtils";
 import { CanvasRenderer } from "./Renderer";
 
-export const ANIMATION_MIN_MS = 40;
-
 const INITIAL_EQUILIBRIUM = 100;
 
 const DayStage = {
@@ -94,15 +92,13 @@ export class SimulationController {
       this.#beginDay(now);
       elapsed = 0;
     }
-    if (this.#pauseTime >= ANIMATION_MIN_MS) {
-      const stageDuration = this.#pauseTime / DAY_STAGE_COUNT;
-      const stage = Math.min(DAY_STAGE_COUNT - 1, Math.floor(elapsed / stageDuration));
-      if (stage !== this.#currentStage) {
-        this.#currentStage = stage;
-        this.#applyStage(stage, now, stageDuration);
-      }
-      this.#renderer.tick(now);
+    const stageDuration = this.#pauseTime / DAY_STAGE_COUNT;
+    const stage = Math.min(DAY_STAGE_COUNT - 1, Math.floor(elapsed / stageDuration));
+    if (stage !== this.#currentStage) {
+      this.#currentStage = stage;
+      this.#applyStage(stage, now, stageDuration);
     }
+    this.#renderer.tick(now);
     this.#rafId = requestAnimationFrame(this.#frame);
   };
 

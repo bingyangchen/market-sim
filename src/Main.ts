@@ -1,6 +1,9 @@
-import { ANIMATION_MIN_MS, SimulationController } from "./Simulation";
+import { SimulationController } from "./Simulation";
 
-const DEFAULT_PAUSE_TIME = 100;
+const REFERENCE_PAUSE_TIME = 200;
+const MIN_PAUSE_TIME = 50;
+const MAX_PAUSE_TIME = 1000;
+const SPEED_SCALE = 100;
 const SLIDER_TWEEN_MS = 150;
 
 type RunState = "idle" | "running" | "paused";
@@ -26,16 +29,16 @@ const consumerCountInput = requireElement("number-of-consumer", HTMLInputElement
 const consumerCountText = requireElement("consumer-num-text", HTMLSpanElement);
 const supplierCountInput = requireElement("number-of-supplier", HTMLInputElement);
 const supplierCountText = requireElement("supplier-num-text", HTMLSpanElement);
-const pauseTimeInput = requireElement("pause-time", HTMLInputElement);
-const pauseTimeText = requireElement("pause-time-text", HTMLSpanElement);
+const speedInput = requireElement("speed", HTMLInputElement);
+const speedText = requireElement("speed-text", HTMLSpanElement);
 const allTabs = [...document.querySelectorAll<HTMLElement>(".tab")];
 const allInfoCharts = [...document.querySelectorAll<HTMLElement>(".info-chart")];
 
 let runState: RunState = "idle";
 
-function readPauseTime(): number {
-  const parsed = parseInt(pauseTimeInput.value);
-  return isNaN(parsed) || parsed <= 0 ? DEFAULT_PAUSE_TIME : parsed;
+function readSpeedValue(): number {
+  const parsed = parseInt(speedInput.value);
+  return isNaN(parsed) || parsed <= 0 ? SPEED_SCALE : parsed;
 }
 
 const controller = new SimulationController(
@@ -45,7 +48,7 @@ const controller = new SimulationController(
     curveChart: curveChartElement,
     surplusChart: surplusChartElement,
   },
-  DEFAULT_PAUSE_TIME,
+  REFERENCE_PAUSE_TIME,
 );
 
 function pushPopulation(): void {
@@ -55,15 +58,19 @@ function pushPopulation(): void {
   );
 }
 
-function commitPauseTime(value: number): void {
-  const pauseTime = value > 0 ? value : DEFAULT_PAUSE_TIME;
+function commitSpeed(sliderValue: number): void {
+  const safe = sliderValue > 0 ? sliderValue : SPEED_SCALE;
+  const pauseTime = Math.round((REFERENCE_PAUSE_TIME * SPEED_SCALE) / safe);
   controller.setPauseTime(pauseTime);
-  document.body.classList.toggle("animation-hidden", pauseTime < ANIMATION_MIN_MS);
 }
 
-function applyPauseTime(): void {
-  commitPauseTime(readPauseTime());
-  syncSlider(pauseTimeInput, pauseTimeText);
+function formatSpeed(sliderValue: number): string {
+  return `${(sliderValue / SPEED_SCALE).toFixed(1)}x`;
+}
+
+function applySpeed(): void {
+  commitSpeed(readSpeedValue());
+  syncSlider(speedInput, speedText, formatSpeed);
 }
 
 function handleRunPauseClick(): void {
@@ -105,14 +112,18 @@ function initAllUserInputs(): void {
   supplierCountInput.step = "1";
   supplierCountInput.value = "30";
 
-  pauseTimeInput.min = "20";
-  pauseTimeInput.max = "1000";
-  pauseTimeInput.step = "5";
-  pauseTimeInput.value = String(DEFAULT_PAUSE_TIME);
+  speedInput.min = String((REFERENCE_PAUSE_TIME / MAX_PAUSE_TIME) * SPEED_SCALE);
+  speedInput.max = String((REFERENCE_PAUSE_TIME / MIN_PAUSE_TIME) * SPEED_SCALE);
+  speedInput.step = "5";
+  speedInput.value = String(SPEED_SCALE);
 }
 
-function syncSlider(input: HTMLInputElement, text: HTMLElement): void {
-  text.textContent = input.value;
+function syncSlider(
+  input: HTMLInputElement,
+  text: HTMLElement,
+  format: (value: number) => string = String,
+): void {
+  text.textContent = format(Number(input.value));
   const min = Number(input.min);
   const max = Number(input.max);
   const pct = max > min ? ((Number(input.value) - min) / (max - min)) * 100 : 0;
@@ -123,6 +134,7 @@ function smoothBindSlider(
   input: HTMLInputElement,
   text: HTMLElement,
   onChange?: (value: number) => void,
+  format?: (value: number) => string,
 ): void {
   let dragging = false;
   let displayValue = Number(input.value);
@@ -130,7 +142,7 @@ function smoothBindSlider(
 
   const render = (value: number): void => {
     input.value = String(value);
-    syncSlider(input, text);
+    syncSlider(input, text, format);
     displayValue = Number(input.value);
   };
 
@@ -178,7 +190,7 @@ function addAllEventListeners(): void {
   for (const tab of allTabs) tab.addEventListener("click", highlightTab);
   smoothBindSlider(consumerCountInput, consumerCountText, pushPopulation);
   smoothBindSlider(supplierCountInput, supplierCountText, pushPopulation);
-  smoothBindSlider(pauseTimeInput, pauseTimeText, commitPauseTime);
+  smoothBindSlider(speedInput, speedText, commitSpeed, formatSpeed);
   runPauseButton.addEventListener("click", handleRunPauseClick);
   clearButton.addEventListener("click", () => location.reload());
 }
@@ -186,6 +198,6 @@ function addAllEventListeners(): void {
 initAllUserInputs();
 syncSlider(consumerCountInput, consumerCountText);
 syncSlider(supplierCountInput, supplierCountText);
-applyPauseTime();
+applySpeed();
 pushPopulation();
 addAllEventListeners();

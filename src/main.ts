@@ -4,7 +4,7 @@ import { MathUtils } from "./MathUtils";
 import { CanvasRenderer } from "./Renderer";
 
 const INITIAL_EQ = 100;
-const DEFAULT_PAUSE_TIME = 40;
+const DEFAULT_PAUSE_TIME = 100;
 const ANIMATION_MIN_MS = 40;
 
 const canvas = document.getElementById("animation-field");

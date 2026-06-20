@@ -1,5 +1,7 @@
 # MarketSim
 
+[![Deploy](https://github.com/bingyangchen/market-sim/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/bingyangchen/market-sim/actions/workflows/deploy.yml)
+
 This project trys to simulate the transactions happeneing in the market. You can see how the market organize itself, that is, run into equilibrium, and the difference of consumer surplus and producer surplus under different situations.
 
 ## Mechanism Descriptions

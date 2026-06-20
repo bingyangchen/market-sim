@@ -1,5 +1,6 @@
 import js from "@eslint/js";
 import prettier from "eslint-config-prettier";
+import checkFile from "eslint-plugin-check-file";
 import simpleImportSort from "eslint-plugin-simple-import-sort";
 import tseslint from "typescript-eslint";
 
@@ -12,11 +13,17 @@ export default tseslint.config(
   {
     files: ["src/**/*.ts"],
     extends: [js.configs.recommended, ...tseslint.configs.recommendedTypeChecked],
-    plugins: { "simple-import-sort": simpleImportSort },
+    plugins: { "simple-import-sort": simpleImportSort, "check-file": checkFile },
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
     },
     rules: {
+      curly: ["error", "multi-line"],
+      "check-file/filename-naming-convention": [
+        "error",
+        { "**/*.ts": "PASCAL_CASE" },
+        { ignoreMiddleExtensions: true },
+      ],
       "simple-import-sort/imports": "error",
       "simple-import-sort/exports": "error",
       "@typescript-eslint/prefer-nullish-coalescing": "error",
@@ -27,6 +34,8 @@ export default tseslint.config(
       ],
       "padding-line-between-statements": [
         "error",
+        { blankLine: "always", prev: "import", next: "*" },
+        { blankLine: "any", prev: "import", next: "import" },
         { blankLine: "always", prev: "function", next: "function" },
         { blankLine: "always", prev: "class", next: "class" },
         { blankLine: "always", prev: "export", next: "export" },

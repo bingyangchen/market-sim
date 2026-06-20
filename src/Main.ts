@@ -3,7 +3,7 @@ import {
   SupplyDemandCurve,
   SurplusBarChart,
 } from "./Charts";
-import { type DayResult, Market } from "./Market";
+import { type DailyResult, Market } from "./Market";
 import { MathUtils } from "./MathUtils";
 import { CanvasRenderer } from "./Renderer";
 
@@ -48,14 +48,14 @@ let equilibriumHistory: number[][];
 let pauseTime = DEFAULT_PAUSE_TIME;
 let running = false;
 let rafId = 0;
-let dayStartMs: number | null = null;
+let startedAt: number | null = null;
 let currentPhase = -1;
-let dayResult: DayResult | null = null;
+let dailyResult: DailyResult | null = null;
 
 function frame(now: number): void {
   if (!running) return;
-  if (dayStartMs === null) beginDay(now);
-  let elapsed = now - (dayStartMs as number);
+  if (startedAt === null) beginDay(now);
+  let elapsed = now - (startedAt as number);
   if (elapsed >= pauseTime) {
     beginDay(now);
     elapsed = 0;
@@ -76,26 +76,29 @@ function beginDay(now: number): void {
   const supplierCount = parseInt(numOfSupplierInput.value);
   market.setPopulation(consumerCount, supplierCount);
   renderer.setPopulation(consumerCount, supplierCount);
-  dayResult = market.step();
-  updateCharts(dayResult);
-  dayStartMs = now;
+
+  dailyResult = market.step();
+
+  pushEquilibrium(dailyResult.dealPrices);
+  curveDrawer.render(dailyResult.curveData);
+  equilibriumHistoryChartDrawer.render(equilibriumHistory);
+  surplusBarChartDrawer.render(
+    dailyResult.consumerSurplus,
+    dailyResult.producerSurplus,
+  );
+  startedAt = now;
   currentPhase = -1;
 }
 
 function applyPhase(phase: number, now: number): void {
-  if (dayResult === null) return;
+  if (dailyResult === null) return;
   const duration = pauseTime / 4;
   if (phase === 0) renderer.scatterAll(now, duration);
-  else if (phase === 1) renderer.gatherToSuppliers(dayResult.matches, 1, now, duration);
-  else if (phase === 2) renderer.gatherToSuppliers(dayResult.matches, 2, now, duration);
+  else if (phase === 1)
+    renderer.gatherToSuppliers(dailyResult.matches, 1, now, duration);
+  else if (phase === 2)
+    renderer.gatherToSuppliers(dailyResult.matches, 2, now, duration);
   else renderer.sendHome(now, duration);
-}
-
-function updateCharts(result: DayResult): void {
-  curveDrawer.render(result.curveData);
-  pushEquilibrium(result.dealPrices);
-  equilibriumHistoryChartDrawer.render(equilibriumHistory);
-  surplusBarChartDrawer.render(result.consumerSurplus, result.producerSurplus);
 }
 
 function pushEquilibrium(dealPrices: number[]): void {
@@ -123,9 +126,9 @@ function start(): void {
   curveDrawer = new SupplyDemandCurve(curveChart, INITIAL_EQ);
   surplusBarChartDrawer = new SurplusBarChart(surplusChart);
   equilibriumHistory = [];
-  dayStartMs = null;
+  startedAt = null;
   currentPhase = -1;
-  dayResult = null;
+  dailyResult = null;
   running = true;
   changeRunBtnToPauseBtn();
   rafId = requestAnimationFrame(frame);
@@ -139,7 +142,7 @@ function pause(): void {
 
 function resume(): void {
   running = true;
-  dayStartMs = null;
+  startedAt = null;
   changeRunBtnToPauseBtn();
   rafId = requestAnimationFrame(frame);
 }

@@ -18,7 +18,7 @@ export interface CurvePoint {
   minSellable: number;
 }
 
-export interface DayResult {
+export interface DailyResult {
   matches: MatchEvent[];
   dealPrices: number[];
   consumerSurplus: number;
@@ -64,7 +64,7 @@ export class Market {
     this.#suppliers.length = supplierNum;
   }
 
-  public step(): DayResult {
+  public step(): DailyResult {
     for (const c of this.#consumers) c.dealt = false;
     for (const s of this.#suppliers) s.dealt = false;
 

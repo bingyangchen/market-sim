@@ -7,12 +7,11 @@ const SPRITE_SIZE = NODE_SIZE + SPRITE_PAD * 2;
 const SPRITE_SUPERSAMPLE = 4;
 
 const SHADOW_RX = NODE_RADIUS * 1.3;
-const SHADOW_RY = NODE_RADIUS * 0.7;
+const SHADOW_RY = NODE_RADIUS * 1.05;
 const SHADOW_PAD = 3;
 const SHADOW_W = (SHADOW_RX + SHADOW_PAD) * 2;
 const SHADOW_H = (SHADOW_RY + SHADOW_PAD) * 2;
-const SHADOW_OFFSET_X = NODE_RADIUS * 0.3;
-const SHADOW_OFFSET_Y = NODE_RADIUS * 0.55;
+const SHADOW_OFFSET_Y = NODE_RADIUS * 0.22;
 
 export interface NodeSprite {
   canvas: HTMLCanvasElement;
@@ -35,8 +34,8 @@ export function makeBallSprite(color: string): NodeSprite {
   const r = NODE_RADIUS;
   const cx = SPRITE_SIZE / 2;
   const cy = SPRITE_SIZE / 2;
-  const hx = cx - r * 0.32;
-  const hy = cy - r * 0.36;
+  const hx = cx;
+  const hy = cy;
   const body = ctx.createRadialGradient(hx, hy, r * 0.1, hx, hy, r * 1.5);
   body.addColorStop(0, rgba(shade(base, 0.4), 1));
   body.addColorStop(0.45, rgba(base, 1));
@@ -49,8 +48,8 @@ export function makeBallSprite(color: string): NodeSprite {
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.clip();
-  const rx = cx + r * 0.22;
-  const ry = cy + r * 0.22;
+  const rx = cx;
+  const ry = cy;
   const rim = ctx.createRadialGradient(rx, ry, r * 0.45, rx, ry, r * 1.18);
   rim.addColorStop(0, rgba(sheen, 0));
   rim.addColorStop(0.62, rgba(sheen, 0));
@@ -79,24 +78,28 @@ export function makeShadowSprite(): NodeSprite {
 
   const cx = SHADOW_W / 2;
   const cy = SHADOW_H / 2;
+  // A broad, faint penumbra plus a darker, concentrated contact core; layering
+  // the two gives the soft-to-sharp falloff of a real shadow rather than a
+  // uniform glow.
   fillEllipseGradient(ctx, cx, cy, SHADOW_RX, SHADOW_RY, [
-    [0, "rgba(0, 0, 0, 0.16)"],
-    [0.55, "rgba(0, 0, 0, 0.07)"],
+    [0, "rgba(0, 0, 0, 0.20)"],
+    [0.55, "rgba(0, 0, 0, 0.13)"],
+    [0.8, "rgba(0, 0, 0, 0.05)"],
     [1, "rgba(0, 0, 0, 0)"],
   ]);
-  fillEllipseGradient(ctx, cx, cy, SHADOW_RX * 0.62, SHADOW_RY * 0.62, [
-    [0, "rgba(0, 0, 0, 0.26)"],
-    [0.7, "rgba(0, 0, 0, 0.1)"],
+  fillEllipseGradient(ctx, cx, cy, SHADOW_RX * 0.7, SHADOW_RY * 0.7, [
+    [0, "rgba(0, 0, 0, 0.32)"],
+    [0.7, "rgba(0, 0, 0, 0.15)"],
     [1, "rgba(0, 0, 0, 0)"],
   ]);
 
-  // The shadow sits down-and-right of the node to imply a light from the
-  // upper-left, matching the ball's highlight.
+  // Light is overhead, so the shadow has no sideways offset; a small downward
+  // drop and gentle vertical squash ground the node under a near-top-down view.
   return {
     canvas,
     drawWidth: SHADOW_W,
     drawHeight: SHADOW_H,
-    anchorX: SHADOW_W / 2 - SHADOW_OFFSET_X,
+    anchorX: SHADOW_W / 2,
     anchorY: SHADOW_H / 2 - SHADOW_OFFSET_Y,
   };
 }

@@ -16,9 +16,8 @@ const TRADE_PAUSE_MS = 600;
 const ENCOUNTER_LOCK_MS = 900;
 const COOLDOWN_MS = 4000;
 const ENCOUNTER_RADIUS = NODE_SIZE * 1.3;
-const WINDOW_MS = 8000;
-const CHART_INTERVAL_MS = 300;
-const EQ_SAMPLE_MS = 3000;
+const WINDOW_MS = 5000;
+const CHART_REFRESH_MS = 200;
 const EQ_HISTORY_MAX = 600;
 
 type EquilibriumPoint = [seconds: number, price: number | null];
@@ -38,7 +37,6 @@ interface ActiveTrade {
 
 interface DealRecord {
   t: number;
-  price: number;
   consumerSurplus: number;
   producerSurplus: number;
 }
@@ -63,6 +61,7 @@ export class SimulationController {
   readonly #suppliers: AgentRuntime[] = [];
   readonly #trades: ActiveTrade[] = [];
   readonly #deals: DealRecord[] = [];
+  readonly #binPrices: number[] = [];
   readonly #equilibriumHistory: EquilibriumPoint[] = [];
 
   #timeScale = 1;
@@ -71,7 +70,7 @@ export class SimulationController {
   #simNow = 0;
   #lastFrameMs: number | null = null;
   #lastChartMs = 0;
-  #lastEqSampleMs = 0;
+  #nextEqBinAt = WINDOW_MS;
   #hoverRaf = 0;
 
   public constructor(elements: SimulationElements) {
@@ -104,11 +103,12 @@ export class SimulationController {
     this.#renderer.resize();
     this.#scatterWalkers();
     this.#deals.length = 0;
+    this.#binPrices.length = 0;
     this.#trades.length = 0;
     this.#equilibriumHistory.length = 0;
     this.#simNow = 0;
     this.#lastChartMs = 0;
-    this.#lastEqSampleMs = 0;
+    this.#nextEqBinAt = WINDOW_MS;
     this.#lastFrameMs = null;
     this.#running = true;
     this.#rafId = requestAnimationFrame(this.#frame);
@@ -186,10 +186,10 @@ export class SimulationController {
         supplier.reactivateAt = this.#simNow + COOLDOWN_MS;
         this.#deals.push({
           t: this.#simNow,
-          price: outcome.price,
           consumerSurplus: outcome.consumerSurplus,
           producerSurplus: outcome.producerSurplus,
         });
+        this.#binPrices.push(outcome.price);
       }
     }
     this.#trades.length = kept;
@@ -243,7 +243,7 @@ export class SimulationController {
     }
     this.#deals.length = kept;
 
-    if (this.#simNow - this.#lastChartMs >= CHART_INTERVAL_MS) {
+    if (this.#simNow - this.#lastChartMs >= CHART_REFRESH_MS) {
       this.#lastChartMs = this.#simNow;
       let consumerSurplus = 0;
       let producerSurplus = 0;
@@ -255,18 +255,20 @@ export class SimulationController {
       this.#curveChart.render(this.#market.curveData());
     }
 
-    if (this.#simNow - this.#lastEqSampleMs >= EQ_SAMPLE_MS) {
-      this.#lastEqSampleMs = this.#simNow;
+    let eqChanged = false;
+    while (this.#simNow >= this.#nextEqBinAt) {
       const price =
-        this.#deals.length > 0
-          ? MathUtils.median(this.#deals.map((deal) => deal.price))
-          : null;
-      this.#equilibriumHistory.push([Math.round(this.#simNow / 100) / 10, price]);
+        this.#binPrices.length > 0 ? MathUtils.median(this.#binPrices) : null;
+      const center = this.#nextEqBinAt - WINDOW_MS / 2;
+      this.#equilibriumHistory.push([Math.round(center / 100) / 10, price]);
       if (this.#equilibriumHistory.length > EQ_HISTORY_MAX) {
         this.#equilibriumHistory.shift();
       }
-      this.#equilibriumChart.render(this.#equilibriumHistory);
+      this.#binPrices.length = 0;
+      this.#nextEqBinAt += WINDOW_MS;
+      eqChanged = true;
     }
+    if (eqChanged) this.#equilibriumChart.render(this.#equilibriumHistory);
   }
 
   #render(now: number): void {

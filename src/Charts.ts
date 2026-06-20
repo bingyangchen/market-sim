@@ -39,17 +39,15 @@ type Option = ComposeOption<
   | LegendComponentOption
 >;
 
-// Design tokens. The two market roles reuse the exact hues of the canvas dots
-// so the animation and the charts read as one visual system.
 const FONT =
   'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
-const INK = "#2b333b"; // primary text
-const INK_SOFT = "#9aa6b2"; // axis labels, secondary text
-const HAIRLINE = "#edf0f4"; // split lines
-const AXIS_LINE = "#cbd3dc"; // axis pointers, reference line
-const CONSUMER = "#4c8bf5"; // demand side (matches canvas consumer dots)
-const SUPPLIER = "#de5246"; // supply side (matches canvas supplier dots)
-const PRICE = "#7b68ee"; // cleared price = a blend of buyer blue and seller red
+const INK = "#2b333b";
+const INK_SOFT = "#9aa6b2";
+const HAIRLINE = "#edf0f4";
+const AXIS_LINE = "#cbd3dc";
+const CONSUMER = "#4c8bf5";
+const SUPPLIER = "#de5246";
+const PRICE = "#7b68ee";
 
 echarts.registerTheme("marketsim", {
   color: [CONSUMER, SUPPLIER, PRICE],
@@ -87,7 +85,7 @@ echarts.registerTheme("marketsim", {
   },
 });
 
-function fmt1(value: unknown): string {
+function formatter(value: unknown): string {
   return typeof value === "number" ? value.toFixed(1) : String(value);
 }
 
@@ -98,97 +96,87 @@ function vGradient(top: string, bottom: string) {
   ]);
 }
 
-function curveLine(
-  name: string,
-  data: number[][],
-  color: string,
-  latent: boolean,
-): LineSeriesOption {
-  return {
-    type: "line",
-    name,
-    data,
-    showSymbol: false,
-    smooth: false,
-    z: latent ? 1 : 3,
-    // itemStyle drives the legend swatch; keep it in sync with the line color so
-    // the legend doesn't fall back to the default palette.
-    itemStyle: { color },
-    lineStyle: latent
-      ? { width: 1.4, color, type: "dashed", opacity: 0.5 }
-      : { width: 2.6, color },
-    emphasis: { disabled: true },
-  };
-}
+const EQ_AREA_FILL = vGradient("rgba(123,104,238,0.20)", "rgba(123,104,238,0.01)");
+const CONSUMER_BAR_FILL = vGradient("rgba(76,139,245,1)", "rgba(76,139,245,0.5)");
+const SUPPLIER_BAR_FILL = vGradient("rgba(222,82,70,1)", "rgba(222,82,70,0.5)");
 
-// Shared lifecycle for every chart: lazy init (a tab can start hidden at 0x0),
-// resize via ResizeObserver, and a "draw only when visible" guard so the hidden
-// tab does zero rendering work while the simulation streams a frame every ~40ms.
-abstract class EChart {
-  protected readonly _el: HTMLElement;
-  private _chart: EChartsType | null = null;
-  private _pending: Option | null = null;
-  private _resizeRaf = 0;
+abstract class Chart {
+  readonly #element: HTMLElement;
+  #chart: EChartsType | null = null;
+  #staticApplied = false;
+  #pendingBuild: (() => Option) | null = null;
+  #resizeRaf = 0;
 
-  public constructor(el: HTMLElement) {
-    this._el = el;
-    new ResizeObserver(() => this.scheduleResize()).observe(el);
+  public constructor(element: HTMLElement) {
+    this.#element = element;
+    new ResizeObserver(() => this.scheduleResize()).observe(element);
   }
 
-  protected render(option: Option): void {
+  protected abstract buildStaticOption(): Option;
+
+  protected update(buildDynamicOption: () => Option): void {
+    this.#pendingBuild = buildDynamicOption;
+    this.flush();
+  }
+
+  private flush(): void {
     const chart = this.ensureChart();
-    if (chart !== null && this.isVisible()) {
-      chart.setOption(option);
-      this._pending = null;
-    } else {
-      this._pending = option;
+    if (chart === null || !this.isVisible) return;
+    if (!this.#staticApplied) {
+      chart.setOption(this.buildStaticOption());
+      this.#staticApplied = true;
+    }
+    if (this.#pendingBuild !== null) {
+      chart.setOption(this.#pendingBuild());
+      this.#pendingBuild = null;
     }
   }
 
   private ensureChart(): EChartsType | null {
-    if (this._chart === null && this.isVisible()) {
-      this._chart = echarts.init(this._el, "marketsim", { renderer: "canvas" });
+    if (this.#chart === null && this.isVisible) {
+      this.#chart = echarts.init(this.#element, "marketsim", { renderer: "canvas" });
     }
-    return this._chart;
+    return this.#chart;
   }
 
-  private isVisible(): boolean {
-    return this._el.offsetWidth > 0 && this._el.offsetHeight > 0;
+  private get isVisible(): boolean {
+    return this.#element.offsetWidth > 0 && this.#element.offsetHeight > 0;
   }
 
   private scheduleResize(): void {
-    if (this._resizeRaf !== 0) return;
-    this._resizeRaf = requestAnimationFrame(() => {
-      this._resizeRaf = 0;
-      if (!this.isVisible()) return;
+    if (this.#resizeRaf !== 0) return;
+    this.#resizeRaf = requestAnimationFrame(() => {
+      this.#resizeRaf = 0;
+      if (!this.isVisible) return;
       const chart = this.ensureChart();
       if (chart === null) return;
       chart.resize();
-      if (this._pending !== null) {
-        chart.setOption(this._pending);
-        this._pending = null;
-      }
+      this.flush();
     });
   }
 }
 
-export class MarketEqChart extends EChart {
-  private readonly _eq: number;
+export class EquilibriumHistoryLineChart extends Chart {
+  readonly #equilibrium: number;
+  readonly #points: number[][] = [];
+  #consumed = 1; // skip the header row of the incoming source array
 
-  public constructor(el: HTMLElement, equilibrium: number) {
-    super(el);
-    this._eq = equilibrium;
+  public constructor(element: HTMLElement, equilibrium: number) {
+    super(element);
+    this.#equilibrium = equilibrium;
   }
 
   public drawChart(dataIn: (number | string)[][]): void {
-    const points: number[][] = [];
-    for (let i = 1; i < dataIn.length; i++) {
-      points.push([Number(dataIn[i][0]), Number(dataIn[i][1])]);
-    }
-    this.render(this.buildOption(points));
+    this.update(() => {
+      for (; this.#consumed < dataIn.length; this.#consumed++) {
+        const row = dataIn[this.#consumed];
+        this.#points.push([Number(row[0]), Number(row[1])]);
+      }
+      return { series: [{ type: "line", data: this.#points }] };
+    });
   }
 
-  private buildOption(points: number[][]): Option {
+  protected buildStaticOption(): Option {
     return {
       animation: false,
       title: { text: "Market Equilibrium", left: 18, top: 14 },
@@ -196,7 +184,7 @@ export class MarketEqChart extends EChart {
       tooltip: {
         trigger: "axis",
         axisPointer: { type: "line", lineStyle: { color: AXIS_LINE, width: 1 } },
-        valueFormatter: fmt1,
+        valueFormatter: formatter,
       },
       xAxis: {
         type: "value",
@@ -212,22 +200,20 @@ export class MarketEqChart extends EChart {
         {
           type: "line",
           name: "Mkt. Eq.",
-          data: points,
+          data: [],
           showSymbol: false,
           sampling: "lttb",
           lineStyle: { width: 2.4, color: PRICE },
           itemStyle: { color: PRICE },
-          areaStyle: {
-            color: vGradient("rgba(123,104,238,0.20)", "rgba(123,104,238,0.01)"),
-          },
+          areaStyle: { color: EQ_AREA_FILL },
           emphasis: { disabled: true },
           markLine: {
             silent: true,
             symbol: "none",
-            data: [{ yAxis: this._eq }],
+            data: [{ yAxis: this.#equilibrium }],
             lineStyle: { color: AXIS_LINE, width: 1.2, type: "dashed" },
             label: {
-              formatter: `Eq ${this._eq}`,
+              formatter: `Eq ${this.#equilibrium}`,
               position: "insideEndTop",
               color: INK_SOFT,
               fontSize: 10,
@@ -239,31 +225,40 @@ export class MarketEqChart extends EChart {
   }
 }
 
-export class DSCurveChart extends EChart {
-  public drawChart(dataIn: (number[] | string[])[], initialEq: number): void {
-    const bid: number[][] = [];
-    const ask: number[][] = [];
-    const payable: number[][] = [];
-    const sellable: number[][] = [];
-    for (let i = 1; i < dataIn.length; i++) {
-      const row = dataIn[i] as number[];
-      bid.push([row[0], row[1]]);
-      ask.push([row[0], row[2]]);
-      payable.push([row[0], row[3]]);
-      sellable.push([row[0], row[4]]);
-    }
-    const maxQ = Math.max(1, dataIn.length - 2);
-    this.render(this.buildOption(bid, ask, payable, sellable, initialEq, maxQ));
+export class SupplyDemandCurve extends Chart {
+  readonly #equilibrium: number;
+
+  public constructor(element: HTMLElement, equilibrium: number) {
+    super(element);
+    this.#equilibrium = equilibrium;
   }
 
-  private buildOption(
-    bid: number[][],
-    ask: number[][],
-    payable: number[][],
-    sellable: number[][],
-    eq: number,
-    maxQ: number,
-  ): Option {
+  public drawChart(dataIn: (number[] | string[])[]): void {
+    this.update(() => {
+      const bid: number[][] = [];
+      const ask: number[][] = [];
+      const payable: number[][] = [];
+      const sellable: number[][] = [];
+      for (let i = 1; i < dataIn.length; i++) {
+        const row = dataIn[i] as number[];
+        bid.push([row[0], row[1]]);
+        ask.push([row[0], row[2]]);
+        payable.push([row[0], row[3]]);
+        sellable.push([row[0], row[4]]);
+      }
+      return {
+        xAxis: { max: Math.max(1, dataIn.length - 2) },
+        series: [
+          { type: "line", data: bid },
+          { type: "line", data: ask },
+          { type: "line", data: payable },
+          { type: "line", data: sellable },
+        ],
+      };
+    });
+  }
+
+  protected buildStaticOption(): Option {
     return {
       animation: false,
       legend: { top: 10, right: 14 },
@@ -275,7 +270,7 @@ export class DSCurveChart extends EChart {
           lineStyle: { color: AXIS_LINE },
           crossStyle: { color: AXIS_LINE },
         },
-        valueFormatter: fmt1,
+        valueFormatter: formatter,
       },
       xAxis: {
         type: "value",
@@ -284,7 +279,6 @@ export class DSCurveChart extends EChart {
         nameGap: 6,
         nameTextStyle: { color: INK_SOFT, fontSize: 11 },
         min: 0,
-        max: maxQ,
         splitLine: { show: false },
       },
       yAxis: {
@@ -294,39 +288,71 @@ export class DSCurveChart extends EChart {
         nameGap: 6,
         nameTextStyle: { color: INK_SOFT, fontSize: 11 },
         min: 0,
-        max: eq * 2,
+        max: this.#equilibrium * 2,
       },
       series: [
-        curveLine("Bid", bid, CONSUMER, false),
-        curveLine("Ask", ask, SUPPLIER, false),
-        curveLine("Max payable", payable, CONSUMER, true),
-        curveLine("Min sellable", sellable, SUPPLIER, true),
+        SupplyDemandCurve.curveLine("Bid", [], CONSUMER, false),
+        SupplyDemandCurve.curveLine("Ask", [], SUPPLIER, false),
+        SupplyDemandCurve.curveLine("Max payable", [], CONSUMER, true),
+        SupplyDemandCurve.curveLine("Min sellable", [], SUPPLIER, true),
       ],
+    };
+  }
+
+  private static curveLine(
+    name: string,
+    data: number[][],
+    color: string,
+    latent: boolean,
+  ): LineSeriesOption {
+    return {
+      type: "line",
+      name,
+      data,
+      showSymbol: false,
+      smooth: false,
+      z: latent ? 1 : 3,
+      itemStyle: { color },
+      lineStyle: latent
+        ? { width: 1.4, color, type: "dashed", opacity: 0.5 }
+        : { width: 2.6, color },
+      emphasis: { disabled: true },
     };
   }
 }
 
-export class SurplusChart extends EChart {
-  private _vMax = 0;
-
+export class SurplusBarChart extends Chart {
   public drawChart(consumerSurplus: number, producerSurplus: number): void {
-    this._vMax = Math.max(this._vMax, consumerSurplus, producerSurplus);
-    this.render(
-      this.buildOption(Math.round(consumerSurplus), Math.round(producerSurplus)),
-    );
+    this.update(() => ({
+      series: [
+        {
+          type: "bar",
+          data: [
+            {
+              value: Math.round(consumerSurplus),
+              itemStyle: { color: CONSUMER_BAR_FILL },
+            },
+            {
+              value: Math.round(producerSurplus),
+              itemStyle: { color: SUPPLIER_BAR_FILL },
+            },
+          ],
+        },
+      ],
+    }));
   }
 
-  private buildOption(consumerSurplus: number, producerSurplus: number): Option {
+  protected buildStaticOption(): Option {
     return {
       animation: false,
       grid: { left: 12, right: 16, top: 30, bottom: 10, containLabel: true },
-      tooltip: { trigger: "item", valueFormatter: fmt1 },
+      tooltip: { trigger: "item", valueFormatter: formatter },
       xAxis: {
         type: "category",
         data: ["Consumer", "Producer"],
         axisLabel: { color: INK, fontSize: 12 },
       },
-      yAxis: { type: "value", min: 0, max: Math.max(1, Math.ceil(this._vMax)) },
+      yAxis: { type: "value", min: 0 },
       series: [
         {
           type: "bar",
@@ -338,20 +364,7 @@ export class SurplusChart extends EChart {
           },
           itemStyle: { borderRadius: [8, 8, 0, 0] },
           label: { show: true, position: "top", color: INK_SOFT, fontSize: 11 },
-          data: [
-            {
-              value: consumerSurplus,
-              itemStyle: {
-                color: vGradient("rgba(76,139,245,1)", "rgba(76,139,245,0.5)"),
-              },
-            },
-            {
-              value: producerSurplus,
-              itemStyle: {
-                color: vGradient("rgba(222,82,70,1)", "rgba(222,82,70,0.5)"),
-              },
-            },
-          ],
+          data: [],
         },
       ],
     };

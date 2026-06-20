@@ -1,4 +1,8 @@
-import { DSCurveChart, MarketEqChart, SurplusChart } from "./Chart";
+import {
+  EquilibriumHistoryLineChart,
+  SupplyDemandCurve,
+  SurplusBarChart,
+} from "./Charts";
 import { type DayResult, Market } from "./Market";
 import { MathUtils } from "./MathUtils";
 import { CanvasRenderer } from "./Renderer";
@@ -36,10 +40,10 @@ const allInfoCharts = [...document.querySelectorAll<HTMLElement>(".info-chart")]
 
 let market: Market;
 let renderer: CanvasRenderer;
-let marketEqChartDrawer: MarketEqChart;
-let curveChartDrawer: DSCurveChart;
-let surplusChartDrawer: SurplusChart;
-let marketEqData: (number | string)[][];
+let equilibriumHistoryChartDrawer: EquilibriumHistoryLineChart;
+let curveDrawer: SupplyDemandCurve;
+let surplusBarChartDrawer: SurplusBarChart;
+let equilibriumHistory: (number | string)[][];
 
 let pauseTime = DEFAULT_PAUSE_TIME;
 let running = false;
@@ -90,20 +94,20 @@ function applyPhase(phase: number, now: number): void {
 }
 
 function updateCharts(result: DayResult): void {
-  curveChartDrawer.drawChart(result.curveData, INITIAL_EQ);
+  curveDrawer.drawChart(result.curveData);
   pushEquilibrium(result.dealPrices);
-  marketEqChartDrawer.drawChart(marketEqData);
-  surplusChartDrawer.drawChart(result.consumerSurplus, result.producerSurplus);
+  equilibriumHistoryChartDrawer.drawChart(equilibriumHistory);
+  surplusBarChartDrawer.drawChart(result.consumerSurplus, result.producerSurplus);
 }
 
 function pushEquilibrium(dealPrices: number[]): void {
   if (dealPrices.length > 0) {
-    marketEqData.push([marketEqData.length, MathUtils.mid(dealPrices)]);
-  } else if (marketEqData.length === 1) {
-    marketEqData.push([marketEqData.length, INITIAL_EQ]);
+    equilibriumHistory.push([equilibriumHistory.length, MathUtils.mid(dealPrices)]);
+  } else if (equilibriumHistory.length === 1) {
+    equilibriumHistory.push([equilibriumHistory.length, INITIAL_EQ]);
   } else {
-    const prev = marketEqData[marketEqData.length - 1][1] as number;
-    marketEqData.push([marketEqData.length, prev]);
+    const prev = equilibriumHistory[equilibriumHistory.length - 1][1] as number;
+    equilibriumHistory.push([equilibriumHistory.length, prev]);
   }
 }
 
@@ -112,10 +116,13 @@ function start(): void {
   applyPauseTime();
   market = new Market(INITIAL_EQ);
   renderer = new CanvasRenderer(canvas);
-  marketEqChartDrawer = new MarketEqChart(marketEqChart, INITIAL_EQ);
-  curveChartDrawer = new DSCurveChart(curveChart);
-  surplusChartDrawer = new SurplusChart(surplusChart);
-  marketEqData = [["Day", "Mkt. Eq."]];
+  equilibriumHistoryChartDrawer = new EquilibriumHistoryLineChart(
+    marketEqChart,
+    INITIAL_EQ,
+  );
+  curveDrawer = new SupplyDemandCurve(curveChart, INITIAL_EQ);
+  surplusBarChartDrawer = new SurplusBarChart(surplusChart);
+  equilibriumHistory = [["Day", "Mkt. Eq."]];
   dayStartMs = null;
   currentPhase = -1;
   dayResult = null;

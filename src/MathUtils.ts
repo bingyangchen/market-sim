@@ -1,31 +1,20 @@
 export class MathUtils {
-  public static suffleArray<T>(anArray: T[]): T[] {
-    for (let i = anArray.length - 1; i > 0; i--) {
+  public static shuffleArray<T>(array: T[]): T[] {
+    for (let i = array.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
-      const temp = anArray[i];
-      anArray[i] = anArray[j];
-      anArray[j] = temp;
+      [array[i], array[j]] = [array[j], array[i]];
     }
-    return anArray;
+    return array;
   }
 
-  public static avg(arr: number[]): number {
-    if (arr.length === 0) return 0;
-    return arr.reduce((a: number, b: number) => a + b, 0) / arr.length;
-  }
-
-  public static mid(arr: number[]): number {
-    if (arr.length === 0) return 0;
-    arr.sort((a: number, b: number) => b - a);
-    return arr[Math.floor((arr.length - 1) / 2)];
+  public static median(values: number[]): number {
+    if (values.length === 0) return 0;
+    const sorted = [...values].sort((a, b) => b - a);
+    return sorted[Math.floor((sorted.length - 1) / 2)];
   }
 
   public static normalSample(mu: number, std: number): number {
-    let u = 0,
-      v = 0;
-    while (u === 0) u = Math.random(); //Converting [0,1) to (0,1)
-    while (v === 0) v = Math.random();
-    return std * Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v) + mu;
+    return mu + std * this.standardNormal();
   }
 
   public static oneTailNormalSample(
@@ -33,23 +22,20 @@ export class MathUtils {
     std: number,
     side: "left" | "right",
   ): number {
-    let u = 0,
-      v = 0;
-    while (u === 0) u = Math.random(); //Converting [0,1) to (0,1)
-    while (v === 0) v = Math.random();
-    if (side === "left") {
-      return (
-        Math.abs(std * Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v)) *
-          -1 +
-        mu
-      );
-    }
-    return (
-      Math.abs(std * Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v)) + mu
-    );
+    const magnitude = Math.abs(std * this.standardNormal());
+    return side === "left" ? mu - magnitude : mu + magnitude;
   }
 
-  public static clamp(value: number, mix: number, max: number): number {
-    return Math.min(max, Math.max(mix, value));
+  public static clamp(value: number, min: number, max: number): number {
+    return Math.min(max, Math.max(min, value));
+  }
+
+  // Box-Muller transform producing one sample from the standard normal N(0, 1).
+  private static standardNormal(): number {
+    let u = 0;
+    let v = 0;
+    while (u === 0) u = Math.random(); // shift [0, 1) to (0, 1) so log() stays finite
+    while (v === 0) v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
   }
 }

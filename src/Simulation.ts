@@ -144,7 +144,7 @@ export class SimulationController {
     const day = this.#equilibriumHistory.length + 1;
     let price: number;
     if (dealPrices.length > 0) {
-      price = MathUtils.mid(dealPrices);
+      price = MathUtils.median(dealPrices);
     } else if (this.#equilibriumHistory.length === 0) {
       price = INITIAL_EQUILIBRIUM;
     } else {

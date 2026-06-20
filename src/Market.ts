@@ -101,8 +101,8 @@ export class Market {
     suppliers: readonly Supplier[],
     acc: DayAccumulator,
   ): void {
-    const shuffledConsumers = MathUtils.suffleArray([...consumers]);
-    const availableSuppliers = MathUtils.suffleArray([...suppliers]);
+    const shuffledConsumers = MathUtils.shuffleArray([...consumers]);
+    const availableSuppliers = MathUtils.shuffleArray([...suppliers]);
 
     for (const consumer of shuffledConsumers) {
       const supplierIndex = availableSuppliers.findIndex(

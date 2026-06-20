@@ -2,45 +2,32 @@ import { MathUtils } from "./MathUtils";
 
 export abstract class Individual {
   public readonly id: number;
-  protected _aggressiveness: number;
-  protected _dealt: boolean;
+  public dealt = false;
+  protected aggressiveness: number;
 
   public constructor(id: number) {
     this.id = id;
-    this._aggressiveness = MathUtils.oneTailNormalSample(0, 0.25, "right");
-    this._dealt = false;
-  }
-
-  public get aggressiveness(): number {
-    return this._aggressiveness;
-  }
-
-  public get dealt(): boolean {
-    return this._dealt;
-  }
-
-  public set dealt(b: boolean) {
-    this._dealt = b;
+    this.aggressiveness = MathUtils.oneTailNormalSample(0, 0.25, "right");
   }
 
   public deal(): void {
-    this._dealt = true;
-    this._aggressiveness = Math.max(0.05, this._aggressiveness * 1.1);
+    this.dealt = true;
+    this.aggressiveness = Math.max(0.05, this.aggressiveness * 1.1);
   }
 
   public failedToDeal(): void {
-    this._aggressiveness *= 0.9;
+    this.aggressiveness *= 0.9;
   }
 }
 
 export class Consumer extends Individual {
-  #maxPayable: number;
-  #bidPrice: number;
+  readonly #maxPayable: number;
+  #bidPrice = 0;
 
   public constructor(id: number, maxPayable: number) {
     super(id);
     this.#maxPayable = maxPayable;
-    this.#bidPrice = this.bid();
+    this.bid();
   }
 
   public get maxPayable(): number {
@@ -51,20 +38,19 @@ export class Consumer extends Individual {
     return this.#bidPrice;
   }
 
-  public bid(): number {
-    this.#bidPrice = this.#maxPayable * Math.max(0, 1 - this._aggressiveness);
-    return this.#bidPrice;
+  public bid(): void {
+    this.#bidPrice = this.#maxPayable * Math.max(0, 1 - this.aggressiveness);
   }
 }
 
 export class Supplier extends Individual {
-  #minSellable: number;
-  #askPrice: number;
+  readonly #minSellable: number;
+  #askPrice = 0;
 
   public constructor(id: number, minSellable: number) {
     super(id);
     this.#minSellable = minSellable;
-    this.#askPrice = this.ask();
+    this.ask();
   }
 
   public get minSellable(): number {
@@ -75,8 +61,7 @@ export class Supplier extends Individual {
     return this.#askPrice;
   }
 
-  public ask(): number {
-    this.#askPrice = this.#minSellable * (1 + this._aggressiveness);
-    return this.#askPrice;
+  public ask(): void {
+    this.#askPrice = this.#minSellable * (1 + this.aggressiveness);
   }
 }

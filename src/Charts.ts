@@ -166,7 +166,7 @@ export class EquilibriumHistoryLineChart extends Chart {
     this.#equilibrium = equilibrium;
   }
 
-  public render(data: number[][]): void {
+  public render(data: (number | null)[][]): void {
     this.update(() => ({ series: [{ type: "line", data }] }));
   }
 
@@ -195,7 +195,7 @@ export class EquilibriumHistoryLineChart extends Chart {
           name: "Mkt. Eq.",
           data: [],
           showSymbol: false,
-          sampling: "lttb",
+          connectNulls: false,
           lineStyle: { width: 2.4, color: PRICE },
           itemStyle: { color: PRICE },
           areaStyle: { color: EQ_AREA_FILL },

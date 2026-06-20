@@ -11,13 +11,13 @@ export abstract class Individual {
   }
 
   public onDeal(): void {
-    this.aggressiveness = Math.max(0.05, this.aggressiveness * 1.1);
+    this.aggressiveness *= 1.1;
     this.active = false;
     this.reprice();
   }
 
   public onFailedEncounter(): void {
-    this.aggressiveness *= 0.9;
+    this.aggressiveness /= 1.1;
     this.reprice();
   }
 

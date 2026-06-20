@@ -15,16 +15,15 @@ const MAX_FRAME_MS = 50;
 
 const TRADE_PAUSE_MS = 600;
 const ENCOUNTER_LOCK_MS = 900;
-const CONSUMER_COOLDOWN_MS = 4000;
-const SUPPLIER_COOLDOWN_MS = 3000;
+const COOLDOWN_MS = 4000;
 const ENCOUNTER_RADIUS = NODE_SIZE * 1.3;
 
 const WINDOW_MS = 8000;
 const CHART_INTERVAL_MS = 300;
-const EQ_SAMPLE_MS = 400;
+const EQ_SAMPLE_MS = 3000;
 const EQ_HISTORY_MAX = 600;
 
-type EquilibriumPoint = [seconds: number, price: number];
+type EquilibriumPoint = [seconds: number, price: number | null];
 
 interface AgentRuntime {
   walker: Walker;
@@ -185,8 +184,8 @@ export class SimulationController {
       this.#release(consumer);
       this.#release(supplier);
       if (outcome.dealt) {
-        consumer.reactivateAt = this.#simNow + CONSUMER_COOLDOWN_MS;
-        supplier.reactivateAt = this.#simNow + SUPPLIER_COOLDOWN_MS;
+        consumer.reactivateAt = this.#simNow + COOLDOWN_MS;
+        supplier.reactivateAt = this.#simNow + COOLDOWN_MS;
         this.#deals.push({
           t: this.#simNow,
           price: outcome.price,
@@ -260,25 +259,16 @@ export class SimulationController {
 
     if (this.#simNow - this.#lastEqSampleMs >= EQ_SAMPLE_MS) {
       this.#lastEqSampleMs = this.#simNow;
-      this.#equilibriumHistory.push([
-        Math.round(this.#simNow / 100) / 10,
-        this.#windowEquilibrium(),
-      ]);
+      const price =
+        this.#deals.length > 0
+          ? MathUtils.median(this.#deals.map((deal) => deal.price))
+          : null;
+      this.#equilibriumHistory.push([Math.round(this.#simNow / 100) / 10, price]);
       if (this.#equilibriumHistory.length > EQ_HISTORY_MAX) {
         this.#equilibriumHistory.shift();
       }
       this.#equilibriumChart.render(this.#equilibriumHistory);
     }
-  }
-
-  #windowEquilibrium(): number {
-    if (this.#deals.length > 0) {
-      return MathUtils.median(this.#deals.map((deal) => deal.price));
-    }
-    if (this.#equilibriumHistory.length > 0) {
-      return this.#equilibriumHistory[this.#equilibriumHistory.length - 1][1];
-    }
-    return INITIAL_EQUILIBRIUM;
   }
 
   #render(now: number): void {

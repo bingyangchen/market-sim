@@ -101,12 +101,12 @@ function initAllUserInputs(): void {
   consumerCountInput.min = "1";
   consumerCountInput.max = "300";
   consumerCountInput.step = "1";
-  consumerCountInput.value = "30";
+  consumerCountInput.value = "50";
 
   supplierCountInput.min = "1";
   supplierCountInput.max = "300";
   supplierCountInput.step = "1";
-  supplierCountInput.value = "30";
+  supplierCountInput.value = "50";
 
   speedInput.min = String((REFERENCE_PAUSE_TIME / MAX_PAUSE_TIME) * SPEED_SCALE);
   speedInput.max = String((REFERENCE_PAUSE_TIME / MIN_PAUSE_TIME) * SPEED_SCALE);

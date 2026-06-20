@@ -86,11 +86,11 @@ function beginDay(now: number): void {
 
 function applyPhase(phase: number, now: number): void {
   if (dayResult === null) return;
-  const dur = pauseTime / 4;
-  if (phase === 0) renderer.scatterAll(now, dur);
-  else if (phase === 1) renderer.gatherToSuppliers(dayResult.matches, 1, now, dur);
-  else if (phase === 2) renderer.gatherToSuppliers(dayResult.matches, 2, now, dur);
-  else renderer.sendHome(now, dur);
+  const duration = pauseTime / 4;
+  if (phase === 0) renderer.scatterAll(now, duration);
+  else if (phase === 1) renderer.gatherToSuppliers(dayResult.matches, 1, now, duration);
+  else if (phase === 2) renderer.gatherToSuppliers(dayResult.matches, 2, now, duration);
+  else renderer.sendHome(now, duration);
 }
 
 function updateCharts(result: DayResult): void {

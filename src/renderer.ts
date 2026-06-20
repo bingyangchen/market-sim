@@ -13,7 +13,7 @@ interface NodeView {
   toX: number;
   toY: number;
   startMs: number;
-  durMs: number;
+  durationMs: number;
 }
 
 export class CanvasRenderer {
@@ -52,12 +52,12 @@ export class CanvasRenderer {
     this.resizeNodes(this._supplierNodes, supplierNum);
   }
 
-  public scatterAll(now: number, dur: number): void {
+  public scatterAll(now: number, duration: number): void {
     for (const n of this._consumerNodes) {
-      this.setTarget(n, this.randomX(), this.randomY(), now, dur);
+      this.setTarget(n, this.randomX(), this.randomY(), now, duration);
     }
     for (const n of this._supplierNodes) {
-      this.setTarget(n, this.randomX(), this.randomY(), now, dur);
+      this.setTarget(n, this.randomX(), this.randomY(), now, duration);
     }
   }
 
@@ -65,7 +65,7 @@ export class CanvasRenderer {
     matches: MatchEvent[],
     phase: MatchPhase,
     now: number,
-    dur: number,
+    duration: number,
   ): void {
     for (const m of matches) {
       if (m.phase !== phase) continue;
@@ -74,14 +74,20 @@ export class CanvasRenderer {
       if (consumer === undefined || supplier === undefined) continue;
       const tx = this.clampX(supplier.toX + (Math.random() * 3 - 1) * NODE_SIZE);
       const ty = this.clampY(supplier.toY + (Math.random() * 3 - 1) * NODE_SIZE);
-      this.setTarget(consumer, tx, ty, now, dur);
+      this.setTarget(consumer, tx, ty, now, duration);
     }
   }
 
-  public sendHome(now: number, dur: number): void {
+  public sendHome(now: number, duration: number): void {
     const band = Math.max(0, this._h - NODE_SIZE) / 3;
     for (const n of this._supplierNodes) {
-      this.setTarget(n, this.randomX(), NODE_RADIUS + Math.random() * band, now, dur);
+      this.setTarget(
+        n,
+        this.randomX(),
+        NODE_RADIUS + Math.random() * band,
+        now,
+        duration,
+      );
     }
     for (const n of this._consumerNodes) {
       this.setTarget(
@@ -89,7 +95,7 @@ export class CanvasRenderer {
         this.randomX(),
         NODE_RADIUS + band * 2 + Math.random() * band,
         now,
-        dur,
+        duration,
       );
     }
   }
@@ -103,7 +109,7 @@ export class CanvasRenderer {
   private drawNodes(nodes: NodeView[], color: string, now: number): void {
     this._ctx.fillStyle = color;
     for (const n of nodes) {
-      const p = n.durMs <= 0 ? 1 : clamp((now - n.startMs) / n.durMs, 0, 1);
+      const p = n.durationMs <= 0 ? 1 : clamp((now - n.startMs) / n.durationMs, 0, 1);
       const e = easeInOutQuad(p);
       n.x = n.fromX + (n.toX - n.fromX) * e;
       n.y = n.fromY + (n.toY - n.fromY) * e;
@@ -121,7 +127,7 @@ export class CanvasRenderer {
   private makeNode(): NodeView {
     const x = this.randomX();
     const y = this.randomY();
-    return { x, y, fromX: x, fromY: y, toX: x, toY: y, startMs: 0, durMs: 0 };
+    return { x, y, fromX: x, fromY: y, toX: x, toY: y, startMs: 0, durationMs: 0 };
   }
 
   private setTarget(
@@ -129,14 +135,14 @@ export class CanvasRenderer {
     tx: number,
     ty: number,
     now: number,
-    dur: number,
+    duration: number,
   ): void {
     node.fromX = node.x;
     node.fromY = node.y;
     node.toX = tx;
     node.toY = ty;
     node.startMs = now;
-    node.durMs = dur;
+    node.durationMs = duration;
   }
 
   private randomX(): number {

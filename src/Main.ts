@@ -2,7 +2,7 @@ import { SimulationController } from "./Simulation";
 
 const REFERENCE_PAUSE_TIME = 200;
 const MIN_PAUSE_TIME = 50;
-const MAX_PAUSE_TIME = 1000;
+const MAX_PAUSE_TIME = 2000;
 const SPEED_SCALE = 100;
 const SLIDER_TWEEN_MS = 150;
 

@@ -272,6 +272,56 @@ button {
   }
 }
 
+.ball-tooltip {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  min-width: 138px;
+  padding: 8px 12px;
+  border: 1px solid #e3e8ee;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 8px 28px rgba(31, 45, 61, 0.12);
+  color: $ink;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ball-tooltip__title {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.ball-tooltip__marker {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+  border-radius: 50%;
+}
+
+.ball-tooltip__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+
+  & + & {
+    margin-top: 3px;
+  }
+}
+
+.ball-tooltip__label {
+  color: $ink-soft;
+}
+
+.ball-tooltip__value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 body.setup {
   #animation-field,
   #market-eq-chart,

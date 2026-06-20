@@ -3,6 +3,26 @@ import { MathUtils } from "./MathUtils";
 
 export type MatchPhase = 1 | 2;
 
+export type Role = "consumer" | "supplier";
+
+export interface ConsumerInfo {
+  role: "consumer";
+  id: number;
+  maxPayable: number;
+  bidPrice: number;
+  dealt: boolean;
+}
+
+export interface SupplierInfo {
+  role: "supplier";
+  id: number;
+  minSellable: number;
+  askPrice: number;
+  dealt: boolean;
+}
+
+export type NodeInfo = ConsumerInfo | SupplierInfo;
+
 export interface Deal {
   consumerId: number;
   supplierId: number;
@@ -51,6 +71,29 @@ export class Market {
       this.#suppliers.push(new Supplier(this.#suppliers.length, this.#generatePrice()));
     }
     this.#suppliers.length = supplierCount;
+  }
+
+  public describe(role: Role, id: number): NodeInfo | null {
+    if (role === "consumer") {
+      if (id < 0 || id >= this.#consumers.length) return null;
+      const consumer = this.#consumers[id];
+      return {
+        role,
+        id,
+        maxPayable: consumer.maxPayable,
+        bidPrice: consumer.bidPrice,
+        dealt: consumer.dealt,
+      };
+    }
+    if (id < 0 || id >= this.#suppliers.length) return null;
+    const supplier = this.#suppliers[id];
+    return {
+      role,
+      id,
+      minSellable: supplier.minSellable,
+      askPrice: supplier.askPrice,
+      dealt: supplier.dealt,
+    };
   }
 
   public step(): DayResult {

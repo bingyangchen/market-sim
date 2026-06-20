@@ -1,3 +1,4 @@
+import { BallTooltip, formatNodeTooltip } from "./BallTooltip";
 import {
   EquilibriumHistoryLineChart,
   SupplyDemandCurve,
@@ -29,6 +30,8 @@ export interface SimulationElements {
 export class SimulationController {
   readonly #market: Market;
   readonly #renderer: CanvasRenderer;
+  readonly #canvas: HTMLCanvasElement;
+  readonly #tooltip: BallTooltip;
   readonly #equilibriumChart: EquilibriumHistoryLineChart;
   readonly #curveChart: SupplyDemandCurve;
   readonly #surplusChart: SurplusBarChart;
@@ -42,10 +45,14 @@ export class SimulationController {
   #dayStartMs: number | null = null;
   #currentStage = -1;
   #dayResult: DayResult | null = null;
+  #hoverActive = false;
+  #hoverRaf = 0;
 
   public constructor(elements: SimulationElements, pauseTime: number) {
     this.#market = new Market(INITIAL_EQUILIBRIUM);
     this.#renderer = new CanvasRenderer(elements.canvas);
+    this.#canvas = elements.canvas;
+    this.#tooltip = new BallTooltip();
     this.#equilibriumChart = new EquilibriumHistoryLineChart(
       elements.equilibriumChart,
       INITIAL_EQUILIBRIUM,
@@ -75,13 +82,66 @@ export class SimulationController {
   public pause(): void {
     this.#running = false;
     cancelAnimationFrame(this.#rafId);
+    this.#enableHover();
   }
 
   public resume(): void {
+    this.#disableHover();
     this.#running = true;
     this.#dayStartMs = null;
     this.#rafId = requestAnimationFrame(this.#frame);
   }
+
+  #enableHover(): void {
+    if (this.#hoverActive) return;
+    this.#hoverActive = true;
+    this.#canvas.addEventListener("pointermove", this.#onPointerMove);
+    this.#canvas.addEventListener("pointerleave", this.#onPointerLeave);
+  }
+
+  #disableHover(): void {
+    if (!this.#hoverActive) return;
+    this.#hoverActive = false;
+    this.#canvas.removeEventListener("pointermove", this.#onPointerMove);
+    this.#canvas.removeEventListener("pointerleave", this.#onPointerLeave);
+    cancelAnimationFrame(this.#hoverRaf);
+    this.#hoverRaf = 0;
+    this.#renderer.setHovered(null);
+    this.#tooltip.hide();
+  }
+
+  readonly #onPointerMove = (event: PointerEvent): void => {
+    const rect = this.#canvas.getBoundingClientRect();
+    const target = this.#renderer.hitTest(
+      event.clientX - rect.left,
+      event.clientY - rect.top,
+    );
+    this.#renderer.setHovered(target);
+
+    const info = target === null ? null : this.#market.describe(target.role, target.id);
+    if (info === null) {
+      this.#tooltip.hide();
+      this.#renderer.repaint(performance.now());
+      return;
+    }
+    this.#tooltip.show(event.clientX, event.clientY, formatNodeTooltip(info));
+    if (this.#hoverRaf === 0) this.#hoverRaf = requestAnimationFrame(this.#hoverFrame);
+  };
+
+  readonly #onPointerLeave = (): void => {
+    this.#renderer.setHovered(null);
+    this.#tooltip.hide();
+    this.#renderer.repaint(performance.now());
+  };
+
+  readonly #hoverFrame = (now: number): void => {
+    if (!this.#hoverActive || this.#renderer.hovered === null) {
+      this.#hoverRaf = 0;
+      return;
+    }
+    this.#renderer.repaint(now);
+    this.#hoverRaf = requestAnimationFrame(this.#hoverFrame);
+  };
 
   readonly #frame = (now: number): void => {
     if (!this.#running) return;

@@ -1,4 +1,4 @@
-import type { Deal, MatchPhase } from "./Market";
+import type { Deal, MatchPhase, Role } from "./Market";
 import { MathUtils } from "./MathUtils";
 import {
   makeBallSprite,
@@ -10,6 +10,15 @@ import {
 
 const CONSUMER_COLOR = "#4C8BF5";
 const SUPPLIER_COLOR = "#DE5246";
+const HIT_SLOP = 1.1;
+const BREATH_BASE = 1.16;
+const BREATH_AMP = 0.12;
+const BREATH_PERIOD_MS = 1400;
+
+export interface HoverTarget {
+  role: Role;
+  id: number;
+}
 
 interface NodeView {
   x: number;
@@ -32,6 +41,7 @@ export class CanvasRenderer {
   #consumerSprite: NodeSprite;
   #supplierSprite: NodeSprite;
   #shadowSprite: NodeSprite;
+  #hovered: HoverTarget | null;
 
   public constructor(canvas: HTMLCanvasElement) {
     const context = canvas.getContext("2d");
@@ -45,6 +55,7 @@ export class CanvasRenderer {
     this.#consumerSprite = makeBallSprite(CONSUMER_COLOR);
     this.#supplierSprite = makeBallSprite(SUPPLIER_COLOR);
     this.#shadowSprite = makeShadowSprite();
+    this.#hovered = null;
     this.resize();
     window.addEventListener("resize", () => this.resize());
   }
@@ -125,13 +136,76 @@ export class CanvasRenderer {
   }
 
   public tick(now: number): void {
-    this.#context.clearRect(0, 0, this.#width, this.#height);
     this.#advance(this.#supplierNodes, now);
     this.#advance(this.#consumerNodes, now);
-    this.#drawSprite(this.#shadowSprite, this.#supplierNodes);
-    this.#drawSprite(this.#shadowSprite, this.#consumerNodes);
-    this.#drawSprite(this.#supplierSprite, this.#supplierNodes);
-    this.#drawSprite(this.#consumerSprite, this.#consumerNodes);
+    this.#paint(now);
+  }
+
+  public repaint(now: number): void {
+    this.#paint(now);
+  }
+
+  public get hovered(): HoverTarget | null {
+    return this.#hovered;
+  }
+
+  public setHovered(target: HoverTarget | null): void {
+    this.#hovered = target;
+  }
+
+  public hitTest(px: number, py: number): HoverTarget | null {
+    const consumerId = this.#nearestWithin(this.#consumerNodes, px, py);
+    if (consumerId !== -1) return { role: "consumer", id: consumerId };
+    const supplierId = this.#nearestWithin(this.#supplierNodes, px, py);
+    if (supplierId !== -1) return { role: "supplier", id: supplierId };
+    return null;
+  }
+
+  #paint(now: number): void {
+    this.#context.clearRect(0, 0, this.#width, this.#height);
+    this.#drawGroup(this.#shadowSprite, this.#supplierNodes);
+    this.#drawGroup(this.#shadowSprite, this.#consumerNodes);
+    this.#drawGroup(
+      this.#supplierSprite,
+      this.#supplierNodes,
+      this.#skipIndex("supplier"),
+    );
+    this.#drawGroup(
+      this.#consumerSprite,
+      this.#consumerNodes,
+      this.#skipIndex("consumer"),
+    );
+    this.#drawHovered(now);
+  }
+
+  #drawHovered(now: number): void {
+    if (this.#hovered === null) return;
+    const { role, id } = this.#hovered;
+    const nodes = role === "consumer" ? this.#consumerNodes : this.#supplierNodes;
+    if (id < 0 || id >= nodes.length) return;
+    const sprite = role === "consumer" ? this.#consumerSprite : this.#supplierSprite;
+    const scale =
+      BREATH_BASE + BREATH_AMP * Math.sin((now / BREATH_PERIOD_MS) * Math.PI * 2);
+    this.#drawNode(sprite, nodes[id], scale);
+  }
+
+  #skipIndex(role: Role): number {
+    return this.#hovered?.role === role ? this.#hovered.id : -1;
+  }
+
+  #nearestWithin(nodes: NodeView[], px: number, py: number): number {
+    let best = -1;
+    let bestDistSq = (NODE_RADIUS * HIT_SLOP) ** 2;
+    for (let i = 0; i < nodes.length; i++) {
+      const dx = nodes[i].x - px;
+      const dy = nodes[i].y - py;
+      const distSq = dx * dx + dy * dy;
+      if (distSq <= bestDistSq) {
+        bestDistSq = distSq;
+        best = i;
+      }
+    }
+    return best;
   }
 
   #advance(nodes: NodeView[], now: number): void {
@@ -144,16 +218,21 @@ export class CanvasRenderer {
     }
   }
 
-  #drawSprite(sprite: NodeSprite, nodes: NodeView[]): void {
-    for (const n of nodes) {
-      this.#context.drawImage(
-        sprite.canvas,
-        n.x - sprite.anchorX,
-        n.y - sprite.anchorY,
-        sprite.drawWidth,
-        sprite.drawHeight,
-      );
+  #drawGroup(sprite: NodeSprite, nodes: NodeView[], skipIndex = -1): void {
+    for (let i = 0; i < nodes.length; i++) {
+      if (i === skipIndex) continue;
+      this.#drawNode(sprite, nodes[i], 1);
     }
+  }
+
+  #drawNode(sprite: NodeSprite, node: NodeView, scale: number): void {
+    this.#context.drawImage(
+      sprite.canvas,
+      node.x - sprite.anchorX * scale,
+      node.y - sprite.anchorY * scale,
+      sprite.drawWidth * scale,
+      sprite.drawHeight * scale,
+    );
   }
 
   #resizeNodes(nodes: NodeView[], count: number): void {

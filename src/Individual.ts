@@ -34,57 +34,49 @@ export abstract class Individual {
 }
 
 export class Consumer extends Individual {
-  private _maxPayable: number;
-  private _bidPrice: number;
+  #maxPayable: number;
+  #bidPrice: number;
 
   public constructor(id: number, maxPayable: number) {
     super(id);
-    this._maxPayable = maxPayable;
-    this._bidPrice = this.bid();
+    this.#maxPayable = maxPayable;
+    this.#bidPrice = this.bid();
   }
 
   public get maxPayable(): number {
-    return this._maxPayable;
+    return this.#maxPayable;
   }
 
   public get bidPrice(): number {
-    return this._bidPrice;
+    return this.#bidPrice;
   }
 
   public bid(): number {
-    this._bidPrice = this._maxPayable * Math.max(0, 1 - this._aggressiveness);
-    return this._bidPrice;
+    this.#bidPrice = this.#maxPayable * Math.max(0, 1 - this._aggressiveness);
+    return this.#bidPrice;
   }
 }
 
 export class Supplier extends Individual {
-  private _minSellable: number;
-  private _askPrice: number;
+  #minSellable: number;
+  #askPrice: number;
 
   public constructor(id: number, minSellable: number) {
     super(id);
-    this._minSellable = minSellable;
-    this._askPrice = this.ask();
+    this.#minSellable = minSellable;
+    this.#askPrice = this.ask();
   }
 
   public get minSellable(): number {
-    return this._minSellable;
+    return this.#minSellable;
   }
 
   public get askPrice(): number {
-    return this._askPrice;
+    return this.#askPrice;
   }
 
   public ask(): number {
-    this._askPrice = this._minSellable * (1 + this._aggressiveness);
-    return this._askPrice;
-  }
-
-  public decideWhetherToSell(c: Consumer): "accept" | "tooLow" | "noGoods" {
-    if (!this._dealt) {
-      if (c.bidPrice >= this._askPrice) return "accept";
-      return "tooLow";
-    }
-    return "noGoods";
+    this.#askPrice = this.#minSellable * (1 + this._aggressiveness);
+    return this.#askPrice;
   }
 }

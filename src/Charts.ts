@@ -111,19 +111,19 @@ abstract class Chart {
 
   public constructor(element: HTMLElement) {
     this.#element = element;
-    new ResizeObserver(() => this.scheduleResize()).observe(element);
+    new ResizeObserver(() => this.#scheduleResize()).observe(element);
   }
 
   protected abstract buildStaticOption(): Option;
 
   protected update(buildDynamicOption: () => Option): void {
     this.#pendingBuild = buildDynamicOption;
-    this.flush();
+    this.#flush();
   }
 
-  private flush(): void {
-    const chart = this.ensureChart();
-    if (chart === null || !this.isVisible) return;
+  #flush(): void {
+    const chart = this.#ensureChart();
+    if (chart === null || !this.#isVisible) return;
     if (!this.#staticApplied) {
       chart.setOption(this.buildStaticOption());
       this.#staticApplied = true;
@@ -134,26 +134,26 @@ abstract class Chart {
     }
   }
 
-  private ensureChart(): EChartsType | null {
-    if (this.#chart === null && this.isVisible) {
+  #ensureChart(): EChartsType | null {
+    if (this.#chart === null && this.#isVisible) {
       this.#chart = echarts.init(this.#element, "marketsim", { renderer: "canvas" });
     }
     return this.#chart;
   }
 
-  private get isVisible(): boolean {
+  get #isVisible(): boolean {
     return this.#element.offsetWidth > 0 && this.#element.offsetHeight > 0;
   }
 
-  private scheduleResize(): void {
+  #scheduleResize(): void {
     if (this.#resizeRaf !== 0) return;
     this.#resizeRaf = requestAnimationFrame(() => {
       this.#resizeRaf = 0;
-      if (!this.isVisible) return;
-      const chart = this.ensureChart();
+      if (!this.#isVisible) return;
+      const chart = this.#ensureChart();
       if (chart === null) return;
       chart.resize();
-      this.flush();
+      this.#flush();
     });
   }
 }
@@ -278,15 +278,15 @@ export class SupplyDemandCurve extends Chart {
         max: this.#equilibrium * 2,
       },
       series: [
-        SupplyDemandCurve.buildCurveLine("Bid", [], CONSUMER, false),
-        SupplyDemandCurve.buildCurveLine("Ask", [], SUPPLIER, false),
-        SupplyDemandCurve.buildCurveLine("Max payable", [], CONSUMER, true),
-        SupplyDemandCurve.buildCurveLine("Min sellable", [], SUPPLIER, true),
+        SupplyDemandCurve.#buildCurveLine("Bid", [], CONSUMER, false),
+        SupplyDemandCurve.#buildCurveLine("Ask", [], SUPPLIER, false),
+        SupplyDemandCurve.#buildCurveLine("Max payable", [], CONSUMER, true),
+        SupplyDemandCurve.#buildCurveLine("Min sellable", [], SUPPLIER, true),
       ],
     };
   }
 
-  private static buildCurveLine(
+  static #buildCurveLine(
     name: string,
     data: number[][],
     color: string,

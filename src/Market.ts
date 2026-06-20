@@ -3,11 +3,11 @@ import { MathUtils } from "./MathUtils";
 
 export type MatchPhase = 1 | 2;
 
-export interface MatchEvent {
+export interface Deal {
   consumerId: number;
   supplierId: number;
   phase: MatchPhase;
-  dealt: boolean;
+  price: number;
 }
 
 export interface CurvePoint {
@@ -18,17 +18,15 @@ export interface CurvePoint {
   minSellable: number;
 }
 
-export interface DailyResult {
-  matches: MatchEvent[];
-  dealPrices: number[];
+export interface DayResult {
+  deals: Deal[];
   consumerSurplus: number;
   producerSurplus: number;
   curveData: CurvePoint[];
 }
 
 interface DayAccumulator {
-  matches: MatchEvent[];
-  dealPrices: number[];
+  deals: Deal[];
   consumerSurplus: number;
   producerSurplus: number;
 }
@@ -44,110 +42,90 @@ export class Market {
     this.#suppliers = [];
   }
 
-  private generatePrice(): number {
-    return Math.min(
-      this.#equilibrium * 2,
-      Math.max(1, MathUtils.normalSample(this.#equilibrium, this.#equilibrium / 2)),
-    );
+  public setPopulation(consumerCount: number, supplierCount: number): void {
+    while (this.#consumers.length < consumerCount) {
+      this.#consumers.push(new Consumer(this.#consumers.length, this.#generatePrice()));
+    }
+    this.#consumers.length = consumerCount;
+    while (this.#suppliers.length < supplierCount) {
+      this.#suppliers.push(new Supplier(this.#suppliers.length, this.#generatePrice()));
+    }
+    this.#suppliers.length = supplierCount;
   }
 
-  public setPopulation(consumerNum: number, supplierNum: number): void {
-    while (this.#consumers.length < consumerNum) {
-      const payable = this.generatePrice();
-      this.#consumers.push(new Consumer(this.#consumers.length, payable));
-    }
-    this.#consumers.length = consumerNum;
-    while (this.#suppliers.length < supplierNum) {
-      const sellable = this.generatePrice();
-      this.#suppliers.push(new Supplier(this.#suppliers.length, sellable));
-    }
-    this.#suppliers.length = supplierNum;
-  }
+  public step(): DayResult {
+    for (const consumer of this.#consumers) consumer.dealt = false;
+    for (const supplier of this.#suppliers) supplier.dealt = false;
 
-  public step(): DailyResult {
-    for (const c of this.#consumers) c.dealt = false;
-    for (const s of this.#suppliers) s.dealt = false;
-
-    const curveData = this.buildCurveData();
-    const acc: DayAccumulator = {
-      matches: [],
-      dealPrices: [],
-      consumerSurplus: 0,
-      producerSurplus: 0,
-    };
+    const curveData = this.#buildCurveData();
+    const acc: DayAccumulator = { deals: [], consumerSurplus: 0, producerSurplus: 0 };
 
     // Phase 1: match every consumer against every supplier.
-    this.match(1, this.#consumers, this.#suppliers, acc);
+    this.#match(1, this.#consumers, this.#suppliers, acc);
 
     // Phase 2: leftovers get one more try against other leftovers.
-    const undealtConsumers = this.#consumers.filter((c) => !c.dealt);
-    const undealtSuppliers = this.#suppliers.filter((s) => !s.dealt);
-    this.match(2, undealtConsumers, undealtSuppliers, acc);
+    const undealtConsumers = this.#consumers.filter((consumer) => !consumer.dealt);
+    const undealtSuppliers = this.#suppliers.filter((supplier) => !supplier.dealt);
+    this.#match(2, undealtConsumers, undealtSuppliers, acc);
 
     // Learning: deals raise aggressiveness, misses lower it.
-    for (const c of this.#consumers) if (!c.dealt) c.failedToDeal();
-    for (const s of this.#suppliers) if (!s.dealt) s.failedToDeal();
+    this.#consumers.forEach((consumer) => {
+      if (!consumer.dealt) consumer.failedToDeal();
+    });
+    this.#suppliers.forEach((supplier) => {
+      if (!supplier.dealt) supplier.failedToDeal();
+    });
 
     // Re-price for the next day using the updated aggressiveness.
-    for (const c of this.#consumers) c.bid();
-    for (const s of this.#suppliers) s.ask();
+    this.#consumers.forEach((consumer) => consumer.bid());
+    this.#suppliers.forEach((supplier) => supplier.ask());
 
     return {
-      matches: acc.matches,
-      dealPrices: acc.dealPrices,
+      deals: acc.deals,
       consumerSurplus: acc.consumerSurplus,
       producerSurplus: acc.producerSurplus,
       curveData,
     };
   }
 
-  private match(
+  #generatePrice(): number {
+    return Math.min(
+      this.#equilibrium * 2,
+      Math.max(1, MathUtils.normalSample(this.#equilibrium, this.#equilibrium / 2)),
+    );
+  }
+
+  #match(
     phase: MatchPhase,
     consumers: readonly Consumer[],
     suppliers: readonly Supplier[],
     acc: DayAccumulator,
   ): void {
     const shuffledConsumers = MathUtils.suffleArray([...consumers]);
-    const shuffledSuppliers = MathUtils.suffleArray([...suppliers]);
-    const available = [...shuffledSuppliers];
+    const availableSuppliers = MathUtils.suffleArray([...suppliers]);
 
-    for (let i = 0; i < shuffledConsumers.length; i++) {
-      const consumer = shuffledConsumers[i];
-      let supplierFound: Supplier | undefined;
+    for (const consumer of shuffledConsumers) {
+      const supplierIndex = availableSuppliers.findIndex(
+        (supplier) => consumer.bidPrice >= supplier.askPrice,
+      );
+      if (supplierIndex === -1) continue;
 
-      for (let j = 0; j < available.length; j++) {
-        if (consumer.bidPrice >= available[j].askPrice) {
-          supplierFound = available[j];
-          available.splice(j, 1);
-          break;
-        }
-      }
-      // No acceptable supplier: still walk toward someone (no deal expected).
-      if (supplierFound === undefined && shuffledSuppliers.length > 0) {
-        supplierFound = shuffledSuppliers[i % shuffledSuppliers.length];
-      }
-      if (supplierFound === undefined) continue;
-
-      let dealt = false;
-      if (supplierFound.decideWhetherToSell(consumer) === "accept") {
-        consumer.deal();
-        supplierFound.deal();
-        const dealPrice = (consumer.bidPrice + supplierFound.askPrice) / 2;
-        acc.dealPrices.push(dealPrice);
-        acc.consumerSurplus += consumer.maxPayable - dealPrice;
-        acc.producerSurplus += dealPrice - supplierFound.minSellable;
-        dealt = true;
-      }
-      acc.matches.push({
+      const [supplier] = availableSuppliers.splice(supplierIndex, 1);
+      consumer.deal();
+      supplier.deal();
+      const price = (consumer.bidPrice + supplier.askPrice) / 2;
+      acc.deals.push({
         consumerId: consumer.id,
-        supplierId: supplierFound.id,
+        supplierId: supplier.id,
         phase,
-        dealt,
+        price,
       });
+      acc.consumerSurplus += consumer.maxPayable - price;
+      acc.producerSurplus += price - supplier.minSellable;
     }
   }
 
-  private buildCurveData(): CurvePoint[] {
+  #buildCurveData(): CurvePoint[] {
     const bids = this.#consumers.map((c) => c.bidPrice).sort((a, b) => b - a);
     const asks = this.#suppliers.map((s) => s.askPrice).sort((a, b) => a - b);
     const payables = this.#consumers.map((c) => c.maxPayable).sort((a, b) => b - a);

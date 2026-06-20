@@ -1,4 +1,4 @@
-import type { MatchEvent, MatchPhase } from "./Market";
+import type { Deal, MatchPhase } from "./Market";
 import { MathUtils } from "./MathUtils";
 
 const NODE_SIZE = 20;
@@ -49,51 +49,63 @@ export class CanvasRenderer {
 
   public setPopulation(consumerNum: number, supplierNum: number): void {
     if (this.#width === 0 || this.#height === 0) this.resize();
-    this.resizeNodes(this.#consumerNodes, consumerNum);
-    this.resizeNodes(this.#supplierNodes, supplierNum);
+    this.#resizeNodes(this.#consumerNodes, consumerNum);
+    this.#resizeNodes(this.#supplierNodes, supplierNum);
   }
 
   public scatterAll(now: number, duration: number): void {
     for (const n of this.#consumerNodes) {
-      this.setTarget(n, this.randomX(), this.randomY(), now, duration);
+      this.#setTarget(n, this.#randomX(), this.#randomY(), now, duration);
     }
     for (const n of this.#supplierNodes) {
-      this.setTarget(n, this.randomX(), this.randomY(), now, duration);
+      this.#setTarget(n, this.#randomX(), this.#randomY(), now, duration);
     }
   }
 
   public gatherToSuppliers(
-    matches: MatchEvent[],
+    deals: Deal[],
     phase: MatchPhase,
     now: number,
     duration: number,
   ): void {
-    for (const m of matches) {
-      if (m.phase !== phase) continue;
-      const consumer = this.#consumerNodes[m.consumerId];
-      const supplier = this.#supplierNodes[m.supplierId];
-      if (consumer === undefined || supplier === undefined) continue;
-      const tx = this.clampX(supplier.toX + (Math.random() * 3 - 1) * NODE_SIZE);
-      const ty = this.clampY(supplier.toY + (Math.random() * 3 - 1) * NODE_SIZE);
-      this.setTarget(consumer, tx, ty, now, duration);
+    if (this.#supplierNodes.length === 0) return;
+
+    const settledConsumerIds = new Set<number>();
+    const consumerIdToSupplierId = new Map<number, number>();
+    for (const deal of deals) {
+      if (deal.phase < phase) settledConsumerIds.add(deal.consumerId);
+      else if (deal.phase === phase) {
+        consumerIdToSupplierId.set(deal.consumerId, deal.supplierId);
+      }
+    }
+
+    for (let consumerId = 0; consumerId < this.#consumerNodes.length; consumerId++) {
+      if (settledConsumerIds.has(consumerId)) continue;
+      const consumer = this.#consumerNodes[consumerId];
+      const supplierId =
+        consumerIdToSupplierId.get(consumerId) ?? this.#randomSupplierId();
+      const supplier = this.#supplierNodes[supplierId];
+      const tx = this.#clampX(supplier.toX + (Math.random() * 3 - 1) * NODE_SIZE);
+      const ty = this.#clampY(supplier.toY + (Math.random() * 3 - 1) * NODE_SIZE);
+      this.#setTarget(consumer, tx, ty, now, duration);
     }
   }
 
   public sendHome(now: number, duration: number): void {
     const band = Math.max(0, this.#height - NODE_SIZE) / 3;
     for (const n of this.#supplierNodes) {
-      this.setTarget(
+      this.#setTarget(
         n,
-        this.randomX(),
+        this.#randomX(),
         NODE_RADIUS + Math.random() * band,
         now,
         duration,
       );
     }
     for (const n of this.#consumerNodes) {
-      this.setTarget(
+      this.#setTarget(
         n,
-        this.randomX(),
+        this.#randomX(),
         NODE_RADIUS + band * 2 + Math.random() * band,
         now,
         duration,
@@ -103,11 +115,11 @@ export class CanvasRenderer {
 
   public tick(now: number): void {
     this.#context.clearRect(0, 0, this.#width, this.#height);
-    this.drawNodes(this.#supplierNodes, SUPPLIER_COLOR, now);
-    this.drawNodes(this.#consumerNodes, CONSUMER_COLOR, now);
+    this.#drawNodes(this.#supplierNodes, SUPPLIER_COLOR, now);
+    this.#drawNodes(this.#consumerNodes, CONSUMER_COLOR, now);
   }
 
-  private drawNodes(nodes: NodeView[], color: string, now: number): void {
+  #drawNodes(nodes: NodeView[], color: string, now: number): void {
     this.#context.fillStyle = color;
     for (const n of nodes) {
       const p =
@@ -121,18 +133,18 @@ export class CanvasRenderer {
     }
   }
 
-  private resizeNodes(nodes: NodeView[], count: number): void {
-    while (nodes.length < count) nodes.push(this.makeNode());
+  #resizeNodes(nodes: NodeView[], count: number): void {
+    while (nodes.length < count) nodes.push(this.#makeNode());
     nodes.length = count;
   }
 
-  private makeNode(): NodeView {
-    const x = this.randomX();
-    const y = this.randomY();
+  #makeNode(): NodeView {
+    const x = this.#randomX();
+    const y = this.#randomY();
     return { x, y, fromX: x, fromY: y, toX: x, toY: y, startMs: 0, durationMs: 0 };
   }
 
-  private setTarget(
+  #setTarget(
     node: NodeView,
     tx: number,
     ty: number,
@@ -147,15 +159,19 @@ export class CanvasRenderer {
     node.durationMs = duration;
   }
 
-  private randomX(): number {
+  #randomSupplierId(): number {
+    return Math.floor(Math.random() * this.#supplierNodes.length);
+  }
+
+  #randomX(): number {
     return NODE_RADIUS + Math.random() * Math.max(0, this.#width - NODE_SIZE);
   }
 
-  private randomY(): number {
+  #randomY(): number {
     return NODE_RADIUS + Math.random() * Math.max(0, this.#height - NODE_SIZE);
   }
 
-  private clampX(value: number): number {
+  #clampX(value: number): number {
     return MathUtils.clamp(
       value,
       NODE_RADIUS,
@@ -163,7 +179,7 @@ export class CanvasRenderer {
     );
   }
 
-  private clampY(value: number): number {
+  #clampY(value: number): number {
     return MathUtils.clamp(
       value,
       NODE_RADIUS,

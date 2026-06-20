@@ -1,8 +1,8 @@
 import { SimulationController } from "./Simulation";
 
-const REFERENCE_PAUSE_TIME = 200;
+const REFERENCE_PAUSE_TIME = 100;
 const MIN_PAUSE_TIME = 40;
-const MAX_PAUSE_TIME = REFERENCE_PAUSE_TIME;
+const MAX_PAUSE_TIME = 200;
 const SPEED_SCALE = 100;
 const SLIDER_TWEEN_MS = 150;
 
@@ -89,6 +89,27 @@ function handleRunPauseClick(): void {
   runPauseButton.textContent = runState === "running" ? "PAUSE" : "RUN";
 }
 
+function handleClear(): void {
+  location.reload();
+}
+
+function handleKeydown(event: KeyboardEvent): void {
+  const target = event.target;
+  if (target instanceof HTMLInputElement || target instanceof HTMLButtonElement) {
+    target.blur();
+  }
+  switch (event.code) {
+    case "Space":
+      event.preventDefault();
+      handleRunPauseClick();
+      break;
+    case "Escape":
+      event.preventDefault();
+      handleClear();
+      break;
+  }
+}
+
 function highlightTab(event: Event): void {
   allTabs.forEach((tab, index) => {
     const isActive = tab === event.currentTarget;
@@ -101,12 +122,12 @@ function initAllUserInputs(): void {
   consumerCountInput.min = "1";
   consumerCountInput.max = "300";
   consumerCountInput.step = "1";
-  consumerCountInput.value = "50";
+  consumerCountInput.value = "100";
 
   supplierCountInput.min = "1";
   supplierCountInput.max = "300";
   supplierCountInput.step = "1";
-  supplierCountInput.value = "50";
+  supplierCountInput.value = "100";
 
   speedInput.min = String((REFERENCE_PAUSE_TIME / MAX_PAUSE_TIME) * SPEED_SCALE);
   speedInput.max = String((REFERENCE_PAUSE_TIME / MIN_PAUSE_TIME) * SPEED_SCALE);
@@ -188,7 +209,8 @@ function addAllEventListeners(): void {
   smoothBindSlider(supplierCountInput, supplierCountText, pushPopulation);
   smoothBindSlider(speedInput, speedText, commitSpeed, formatSpeed);
   runPauseButton.addEventListener("click", handleRunPauseClick);
-  clearButton.addEventListener("click", () => location.reload());
+  clearButton.addEventListener("click", handleClear);
+  document.addEventListener("keydown", handleKeydown);
 }
 
 initAllUserInputs();

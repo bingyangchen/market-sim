@@ -1,8 +1,8 @@
 import { SimulationController } from "./Simulation";
 
 const REFERENCE_PAUSE_TIME = 200;
-const MIN_PAUSE_TIME = 50;
-const MAX_PAUSE_TIME = 2000;
+const MIN_PAUSE_TIME = 40;
+const MAX_PAUSE_TIME = REFERENCE_PAUSE_TIME;
 const SPEED_SCALE = 100;
 const SLIDER_TWEEN_MS = 150;
 
@@ -41,15 +41,12 @@ function readSpeedValue(): number {
   return isNaN(parsed) || parsed <= 0 ? SPEED_SCALE : parsed;
 }
 
-const controller = new SimulationController(
-  {
-    canvas,
-    equilibriumChart: equilibriumChartElement,
-    curveChart: curveChartElement,
-    surplusChart: surplusChartElement,
-  },
-  REFERENCE_PAUSE_TIME,
-);
+const controller = new SimulationController({
+  canvas,
+  equilibriumChart: equilibriumChartElement,
+  curveChart: curveChartElement,
+  surplusChart: surplusChartElement,
+});
 
 function pushPopulation(): void {
   controller.setPopulation(
@@ -60,8 +57,7 @@ function pushPopulation(): void {
 
 function commitSpeed(sliderValue: number): void {
   const safe = sliderValue > 0 ? sliderValue : SPEED_SCALE;
-  const pauseTime = Math.round((REFERENCE_PAUSE_TIME * SPEED_SCALE) / safe);
-  controller.setPauseTime(pauseTime);
+  controller.setSpeed(safe / SPEED_SCALE);
 }
 
 function formatSpeed(sliderValue: number): string {

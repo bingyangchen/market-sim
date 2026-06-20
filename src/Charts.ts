@@ -182,11 +182,10 @@ export class EquilibriumHistoryLineChart extends Chart {
       },
       xAxis: {
         type: "value",
-        name: "Day",
+        name: "t (s)",
         nameLocation: "end",
         nameGap: 8,
         nameTextStyle: { color: INK_SOFT, fontSize: 11 },
-        minInterval: 1,
         splitLine: { show: false },
       },
       yAxis: { type: "value", scale: true },

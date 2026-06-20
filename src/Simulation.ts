@@ -4,21 +4,47 @@ import {
   SupplyDemandCurve,
   SurplusBarChart,
 } from "./Charts";
-import { type DayResult, Market } from "./Market";
+import { Market } from "./Market";
 import { MathUtils } from "./MathUtils";
-import { CanvasRenderer } from "./Renderer";
+import { NODE_RADIUS, NODE_SIZE } from "./NodeSprites";
+import { type AgentView, CanvasRenderer } from "./Renderer";
+import { Walker } from "./Walker";
 
 const INITIAL_EQUILIBRIUM = 100;
+const MAX_FRAME_MS = 50;
 
-const DayStage = {
-  Scatter: 0,
-  GatherFirstWave: 1,
-  GatherSecondWave: 2,
-  SendHome: 3,
-} as const;
-const DAY_STAGE_COUNT = 4;
+const TRADE_PAUSE_MS = 600;
+const ENCOUNTER_LOCK_MS = 900;
+const CONSUMER_COOLDOWN_MS = 4000;
+const SUPPLIER_COOLDOWN_MS = 3000;
+const ENCOUNTER_RADIUS = NODE_SIZE * 1.3;
 
-type EquilibriumPoint = [day: number, price: number];
+const WINDOW_MS = 8000;
+const CHART_INTERVAL_MS = 300;
+const EQ_SAMPLE_MS = 400;
+const EQ_HISTORY_MAX = 600;
+
+type EquilibriumPoint = [seconds: number, price: number];
+
+interface AgentRuntime {
+  walker: Walker;
+  trading: boolean;
+  reactivateAt: number;
+  lockUntil: number;
+}
+
+interface ActiveTrade {
+  consumerId: number;
+  supplierId: number;
+  resolveAt: number;
+}
+
+interface DealRecord {
+  t: number;
+  price: number;
+  consumerSurplus: number;
+  producerSurplus: number;
+}
 
 export interface SimulationElements {
   canvas: HTMLCanvasElement;
@@ -35,20 +61,23 @@ export class SimulationController {
   readonly #equilibriumChart: EquilibriumHistoryLineChart;
   readonly #curveChart: SupplyDemandCurve;
   readonly #surplusChart: SurplusBarChart;
-  #pauseTime: number;
 
+  readonly #consumers: AgentRuntime[] = [];
+  readonly #suppliers: AgentRuntime[] = [];
+  readonly #trades: ActiveTrade[] = [];
+  readonly #deals: DealRecord[] = [];
   readonly #equilibriumHistory: EquilibriumPoint[] = [];
-  #consumerCount = 0;
-  #supplierCount = 0;
+
+  #timeScale = 1;
   #running = false;
   #rafId = 0;
-  #dayStartMs: number | null = null;
-  #currentStage = -1;
-  #dayResult: DayResult | null = null;
-  #hoverActive = false;
+  #simNow = 0;
+  #lastFrameMs: number | null = null;
+  #lastChartMs = 0;
+  #lastEqSampleMs = 0;
   #hoverRaf = 0;
 
-  public constructor(elements: SimulationElements, pauseTime: number) {
+  public constructor(elements: SimulationElements) {
     this.#market = new Market(INITIAL_EQUILIBRIUM);
     this.#renderer = new CanvasRenderer(elements.canvas);
     this.#canvas = elements.canvas;
@@ -59,55 +88,255 @@ export class SimulationController {
     );
     this.#curveChart = new SupplyDemandCurve(elements.curveChart, INITIAL_EQUILIBRIUM);
     this.#surplusChart = new SurplusBarChart(elements.surplusChart);
-    this.#pauseTime = pauseTime;
+    this.#canvas.addEventListener("pointermove", this.#onPointerMove);
+    this.#canvas.addEventListener("pointerleave", this.#onPointerLeave);
   }
 
   public setPopulation(consumerCount: number, supplierCount: number): void {
-    this.#consumerCount = consumerCount;
-    this.#supplierCount = supplierCount;
+    this.#market.setPopulation(consumerCount, supplierCount);
+    this.#trades.length = 0;
+    this.#resizeRuntime(this.#consumers, consumerCount);
+    this.#resizeRuntime(this.#suppliers, supplierCount);
   }
 
-  public setPauseTime(pauseTime: number): void {
-    this.#pauseTime = pauseTime;
+  public setSpeed(multiplier: number): void {
+    this.#timeScale = multiplier > 0 ? multiplier : 1;
   }
 
   public start(): void {
+    this.#renderer.resize();
+    this.#scatterWalkers();
+    this.#deals.length = 0;
+    this.#trades.length = 0;
+    this.#equilibriumHistory.length = 0;
+    this.#simNow = 0;
+    this.#lastChartMs = 0;
+    this.#lastEqSampleMs = 0;
+    this.#lastFrameMs = null;
     this.#running = true;
-    this.#dayStartMs = null;
-    this.#currentStage = -1;
-    this.#dayResult = null;
     this.#rafId = requestAnimationFrame(this.#frame);
   }
 
   public pause(): void {
     this.#running = false;
     cancelAnimationFrame(this.#rafId);
-    this.#enableHover();
   }
 
   public resume(): void {
-    this.#disableHover();
     this.#running = true;
-    this.#dayStartMs = null;
+    this.#lastFrameMs = null;
     this.#rafId = requestAnimationFrame(this.#frame);
   }
 
-  #enableHover(): void {
-    if (this.#hoverActive) return;
-    this.#hoverActive = true;
-    this.#canvas.addEventListener("pointermove", this.#onPointerMove);
-    this.#canvas.addEventListener("pointerleave", this.#onPointerLeave);
+  readonly #frame = (now: number): void => {
+    if (!this.#running) return;
+    if (this.#lastFrameMs === null) this.#lastFrameMs = now;
+    const realDt = Math.min(MAX_FRAME_MS, now - this.#lastFrameMs);
+    this.#lastFrameMs = now;
+    const simDt = realDt * this.#timeScale;
+    this.#simNow += simDt;
+
+    this.#stepWalkers(simDt);
+    this.#processReactivations();
+    this.#resolveTrades();
+    this.#detectEncounters();
+    this.#updateAnalytics();
+    this.#render(now);
+
+    this.#rafId = requestAnimationFrame(this.#frame);
+  };
+
+  #stepWalkers(simDt: number): void {
+    const width = this.#renderer.width;
+    const height = this.#renderer.height;
+    for (const runtime of this.#consumers) runtime.walker.step(simDt, width, height);
+    for (const runtime of this.#suppliers) runtime.walker.step(simDt, width, height);
   }
 
-  #disableHover(): void {
-    if (!this.#hoverActive) return;
-    this.#hoverActive = false;
-    this.#canvas.removeEventListener("pointermove", this.#onPointerMove);
-    this.#canvas.removeEventListener("pointerleave", this.#onPointerLeave);
-    cancelAnimationFrame(this.#hoverRaf);
-    this.#hoverRaf = 0;
-    this.#renderer.setHovered(null);
-    this.#tooltip.hide();
+  #processReactivations(): void {
+    for (let id = 0; id < this.#consumers.length; id++) {
+      const runtime = this.#consumers[id];
+      if (runtime.reactivateAt !== 0 && this.#simNow >= runtime.reactivateAt) {
+        this.#market.replenishConsumer(id);
+        runtime.reactivateAt = 0;
+      }
+    }
+    for (let id = 0; id < this.#suppliers.length; id++) {
+      const runtime = this.#suppliers[id];
+      if (runtime.reactivateAt !== 0 && this.#simNow >= runtime.reactivateAt) {
+        this.#market.replenishSupplier(id);
+        runtime.reactivateAt = 0;
+      }
+    }
+  }
+
+  #resolveTrades(): void {
+    let kept = 0;
+    for (const trade of this.#trades) {
+      if (this.#simNow < trade.resolveAt) {
+        this.#trades[kept++] = trade;
+        continue;
+      }
+      const consumer = this.#consumers[trade.consumerId];
+      const supplier = this.#suppliers[trade.supplierId];
+      if (consumer === undefined || supplier === undefined) continue;
+
+      const outcome = this.#market.attemptTrade(trade.consumerId, trade.supplierId);
+      this.#release(consumer);
+      this.#release(supplier);
+      if (outcome.dealt) {
+        consumer.reactivateAt = this.#simNow + CONSUMER_COOLDOWN_MS;
+        supplier.reactivateAt = this.#simNow + SUPPLIER_COOLDOWN_MS;
+        this.#deals.push({
+          t: this.#simNow,
+          price: outcome.price,
+          consumerSurplus: outcome.consumerSurplus,
+          producerSurplus: outcome.producerSurplus,
+        });
+      }
+    }
+    this.#trades.length = kept;
+  }
+
+  #release(runtime: AgentRuntime): void {
+    runtime.trading = false;
+    runtime.walker.frozen = false;
+    runtime.lockUntil = this.#simNow + ENCOUNTER_LOCK_MS;
+  }
+
+  #detectEncounters(): void {
+    const radiusSq = ENCOUNTER_RADIUS * ENCOUNTER_RADIUS;
+    for (let ci = 0; ci < this.#consumers.length; ci++) {
+      const consumer = this.#consumers[ci];
+      if (!this.#available(consumer) || !this.#market.isConsumerActive(ci)) continue;
+      const cx = consumer.walker.x;
+      const cy = consumer.walker.y;
+      for (let si = 0; si < this.#suppliers.length; si++) {
+        const supplier = this.#suppliers[si];
+        if (!this.#available(supplier) || !this.#market.isSupplierActive(si)) continue;
+        const dx = cx - supplier.walker.x;
+        const dy = cy - supplier.walker.y;
+        if (dx * dx + dy * dy > radiusSq) continue;
+        this.#freeze(consumer);
+        this.#freeze(supplier);
+        this.#trades.push({
+          consumerId: ci,
+          supplierId: si,
+          resolveAt: this.#simNow + TRADE_PAUSE_MS,
+        });
+        break;
+      }
+    }
+  }
+
+  #available(runtime: AgentRuntime): boolean {
+    return !runtime.trading && this.#simNow >= runtime.lockUntil;
+  }
+
+  #freeze(runtime: AgentRuntime): void {
+    runtime.trading = true;
+    runtime.walker.frozen = true;
+  }
+
+  #updateAnalytics(): void {
+    const cutoff = this.#simNow - WINDOW_MS;
+    let kept = 0;
+    for (const deal of this.#deals) {
+      if (deal.t >= cutoff) this.#deals[kept++] = deal;
+    }
+    this.#deals.length = kept;
+
+    if (this.#simNow - this.#lastChartMs >= CHART_INTERVAL_MS) {
+      this.#lastChartMs = this.#simNow;
+      let consumerSurplus = 0;
+      let producerSurplus = 0;
+      for (const deal of this.#deals) {
+        consumerSurplus += deal.consumerSurplus;
+        producerSurplus += deal.producerSurplus;
+      }
+      this.#surplusChart.render(consumerSurplus, producerSurplus);
+      this.#curveChart.render(this.#market.curveData());
+    }
+
+    if (this.#simNow - this.#lastEqSampleMs >= EQ_SAMPLE_MS) {
+      this.#lastEqSampleMs = this.#simNow;
+      this.#equilibriumHistory.push([
+        Math.round(this.#simNow / 100) / 10,
+        this.#windowEquilibrium(),
+      ]);
+      if (this.#equilibriumHistory.length > EQ_HISTORY_MAX) {
+        this.#equilibriumHistory.shift();
+      }
+      this.#equilibriumChart.render(this.#equilibriumHistory);
+    }
+  }
+
+  #windowEquilibrium(): number {
+    if (this.#deals.length > 0) {
+      return MathUtils.median(this.#deals.map((deal) => deal.price));
+    }
+    if (this.#equilibriumHistory.length > 0) {
+      return this.#equilibriumHistory[this.#equilibriumHistory.length - 1][1];
+    }
+    return INITIAL_EQUILIBRIUM;
+  }
+
+  #render(now: number): void {
+    this.#renderer.draw(
+      this.#toViews(this.#consumers, (id) => this.#market.isConsumerActive(id)),
+      this.#toViews(this.#suppliers, (id) => this.#market.isSupplierActive(id)),
+      now,
+    );
+  }
+
+  #toViews(runtimes: AgentRuntime[], isActive: (id: number) => boolean): AgentView[] {
+    return runtimes.map((runtime, id) => ({
+      x: runtime.walker.x,
+      y: runtime.walker.y,
+      active: isActive(id),
+      trading: runtime.trading,
+    }));
+  }
+
+  #scatterWalkers(): void {
+    for (const runtime of this.#consumers) this.#placeWalker(runtime);
+    for (const runtime of this.#suppliers) this.#placeWalker(runtime);
+  }
+
+  #placeWalker(runtime: AgentRuntime): void {
+    const pos = this.#spawnPosition();
+    runtime.walker.x = pos.x;
+    runtime.walker.y = pos.y;
+    runtime.walker.frozen = false;
+    runtime.trading = false;
+    runtime.lockUntil = 0;
+    runtime.reactivateAt = 0;
+  }
+
+  #resizeRuntime(runtimes: AgentRuntime[], count: number): void {
+    while (runtimes.length < count) {
+      const pos = this.#spawnPosition();
+      runtimes.push({
+        walker: new Walker(pos.x, pos.y),
+        trading: false,
+        reactivateAt: 0,
+        lockUntil: 0,
+      });
+    }
+    if (runtimes.length > count) runtimes.length = count;
+    for (const runtime of runtimes) {
+      runtime.trading = false;
+      runtime.walker.frozen = false;
+    }
+  }
+
+  #spawnPosition(): { x: number; y: number } {
+    const width = Math.max(NODE_SIZE, this.#renderer.width);
+    const height = Math.max(NODE_SIZE, this.#renderer.height);
+    return {
+      x: NODE_RADIUS + Math.random() * (width - NODE_SIZE),
+      y: NODE_RADIUS + Math.random() * (height - NODE_SIZE),
+    };
   }
 
   readonly #onPointerMove = (event: PointerEvent): void => {
@@ -121,91 +350,29 @@ export class SimulationController {
     const info = target === null ? null : this.#market.describe(target.role, target.id);
     if (info === null) {
       this.#tooltip.hide();
-      this.#renderer.repaint(performance.now());
+      if (!this.#running) this.#renderer.repaint(performance.now());
       return;
     }
     this.#tooltip.show(event.clientX, event.clientY, formatNodeTooltip(info));
-    if (this.#hoverRaf === 0) this.#hoverRaf = requestAnimationFrame(this.#hoverFrame);
+    if (!this.#running) {
+      this.#renderer.repaint(performance.now());
+      if (this.#hoverRaf === 0)
+        this.#hoverRaf = requestAnimationFrame(this.#hoverFrame);
+    }
   };
 
   readonly #onPointerLeave = (): void => {
     this.#renderer.setHovered(null);
     this.#tooltip.hide();
-    this.#renderer.repaint(performance.now());
+    if (!this.#running) this.#renderer.repaint(performance.now());
   };
 
   readonly #hoverFrame = (now: number): void => {
-    if (!this.#hoverActive || this.#renderer.hovered === null) {
+    if (this.#running || this.#renderer.hovered === null) {
       this.#hoverRaf = 0;
       return;
     }
     this.#renderer.repaint(now);
     this.#hoverRaf = requestAnimationFrame(this.#hoverFrame);
   };
-
-  readonly #frame = (now: number): void => {
-    if (!this.#running) return;
-    if (this.#dayStartMs === null) this.#beginDay(now);
-
-    let elapsed = now - this.#dayStartMs!;
-    if (elapsed >= this.#pauseTime) {
-      this.#beginDay(now);
-      elapsed = 0;
-    }
-    const stageDuration = this.#pauseTime / DAY_STAGE_COUNT;
-    const stage = Math.min(DAY_STAGE_COUNT - 1, Math.floor(elapsed / stageDuration));
-    if (stage !== this.#currentStage) {
-      this.#currentStage = stage;
-      this.#applyStage(stage, now, stageDuration);
-    }
-    this.#renderer.tick(now);
-    this.#rafId = requestAnimationFrame(this.#frame);
-  };
-
-  #beginDay(now: number): void {
-    this.#market.setPopulation(this.#consumerCount, this.#supplierCount);
-    this.#renderer.setPopulation(this.#consumerCount, this.#supplierCount);
-    this.#dayResult = this.#market.step();
-    this.#updateCharts(this.#dayResult);
-    this.#dayStartMs = now;
-    this.#currentStage = -1;
-  }
-
-  #applyStage(stage: number, now: number, stageDuration: number): void {
-    if (this.#dayResult === null) return;
-    switch (stage) {
-      case DayStage.Scatter:
-        this.#renderer.scatterAll(now, stageDuration);
-        break;
-      case DayStage.GatherFirstWave:
-        this.#renderer.gatherToSuppliers(this.#dayResult.deals, 1, now, stageDuration);
-        break;
-      case DayStage.GatherSecondWave:
-        this.#renderer.gatherToSuppliers(this.#dayResult.deals, 2, now, stageDuration);
-        break;
-      case DayStage.SendHome:
-        this.#renderer.sendHome(now, stageDuration);
-        break;
-    }
-  }
-
-  #updateCharts(result: DayResult): void {
-    this.#curveChart.render(result.curveData);
-    this.#pushEquilibrium(result.deals.map((deal) => deal.price));
-    this.#equilibriumChart.render(this.#equilibriumHistory);
-    this.#surplusChart.render(result.consumerSurplus, result.producerSurplus);
-  }
-
-  #pushEquilibrium(dealPrices: number[]): void {
-    const day = this.#equilibriumHistory.length + 1;
-    let price: number;
-    if (dealPrices.length > 0) {
-      price = MathUtils.median(dealPrices);
-    } else if (this.#equilibriumHistory.length === 0) {
-      price = INITIAL_EQUILIBRIUM;
-    } else {
-      price = this.#equilibriumHistory[this.#equilibriumHistory.length - 1][1];
-    }
-    this.#equilibriumHistory.push([day, price]);
-  }
 }

@@ -47,13 +47,13 @@ export function formatNodeTooltip(info: NodeInfo): string {
     return buildTooltip(CONSUMER_COLOR, `Consumer #${info.id}`, [
       ["Max payable", info.maxPayable.toFixed(1)],
       ["Bid price", info.bidPrice.toFixed(1)],
-      ["Status", info.dealt ? "Matched" : "Unmatched"],
+      ["Status", info.active ? "Shopping" : "Satisfied"],
     ]);
   }
   return buildTooltip(SUPPLIER_COLOR, `Supplier #${info.id}`, [
     ["Min sellable", info.minSellable.toFixed(1)],
     ["Ask price", info.askPrice.toFixed(1)],
-    ["Status", info.dealt ? "Matched" : "Unmatched"],
+    ["Status", info.active ? "Selling" : "Sold out"],
   ]);
 }
 

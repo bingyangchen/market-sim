@@ -48,8 +48,6 @@ let dayStartMs: number | null = null;
 let currentPhase = -1;
 let dayResult: DayResult | null = null;
 
-// A day is split into four quarters: scatter, gather (phase 1), gather (phase 2),
-// go home. The rAF loop advances this clock and the renderer eases between them.
 function frame(now: number): void {
   if (!running) return;
   if (dayStartMs === null) beginDay(now);
@@ -70,7 +68,12 @@ function frame(now: number): void {
 }
 
 function beginDay(now: number): void {
-  reconcilePopulation();
+  // Reconcile population
+  const consumerCount = parseInt(numOfConsumerInput.value);
+  const supplierCount = parseInt(numOfSupplierInput.value);
+  market.setPopulation(consumerCount, supplierCount);
+  renderer.setPopulation(consumerCount, supplierCount);
+
   dayResult = market.step();
   updateCharts(dayResult);
   dayStartMs = now;
@@ -84,13 +87,6 @@ function applyPhase(phase: number, now: number): void {
   else if (phase === 1) renderer.gatherToSuppliers(dayResult.matches, 1, now, dur);
   else if (phase === 2) renderer.gatherToSuppliers(dayResult.matches, 2, now, dur);
   else renderer.sendHome(now, dur);
-}
-
-function reconcilePopulation(): void {
-  const consumerCount = parseInt(numOfConsumerInput.value);
-  const supplierCount = parseInt(numOfSupplierInput.value);
-  market.setPopulation(consumerCount, supplierCount);
-  renderer.setPopulation(consumerCount, supplierCount);
 }
 
 function updateCharts(result: DayResult): void {

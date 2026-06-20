@@ -1,4 +1,5 @@
 import type { MatchEvent, MatchPhase } from "./Market";
+import { MathUtils } from "./MathUtils";
 
 const NODE_SIZE = 20;
 const NODE_RADIUS = NODE_SIZE / 2;
@@ -17,46 +18,46 @@ interface NodeView {
 }
 
 export class CanvasRenderer {
-  private _canvas: HTMLCanvasElement;
-  private _ctx: CanvasRenderingContext2D;
-  private _w: number;
-  private _h: number;
-  private _consumerNodes: NodeView[];
-  private _supplierNodes: NodeView[];
+  #canvas: HTMLCanvasElement;
+  #context: CanvasRenderingContext2D;
+  #width: number;
+  #height: number;
+  #consumerNodes: NodeView[];
+  #supplierNodes: NodeView[];
 
   public constructor(canvas: HTMLCanvasElement) {
-    const ctx = canvas.getContext("2d");
-    if (ctx === null) throw new Error("2D canvas context unavailable");
-    this._canvas = canvas;
-    this._ctx = ctx;
-    this._w = 0;
-    this._h = 0;
-    this._consumerNodes = [];
-    this._supplierNodes = [];
+    const context = canvas.getContext("2d");
+    if (context === null) throw new Error("2D canvas context unavailable");
+    this.#canvas = canvas;
+    this.#context = context;
+    this.#width = 0;
+    this.#height = 0;
+    this.#consumerNodes = [];
+    this.#supplierNodes = [];
     this.resize();
     window.addEventListener("resize", () => this.resize());
   }
 
   public resize(): void {
     const dpr = window.devicePixelRatio || 1;
-    this._w = this._canvas.clientWidth;
-    this._h = this._canvas.clientHeight;
-    this._canvas.width = Math.floor(this._w * dpr);
-    this._canvas.height = Math.floor(this._h * dpr);
-    this._ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.#width = this.#canvas.clientWidth;
+    this.#height = this.#canvas.clientHeight;
+    this.#canvas.width = Math.floor(this.#width * dpr);
+    this.#canvas.height = Math.floor(this.#height * dpr);
+    this.#context.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   public setPopulation(consumerNum: number, supplierNum: number): void {
-    if (this._w === 0 || this._h === 0) this.resize();
-    this.resizeNodes(this._consumerNodes, consumerNum);
-    this.resizeNodes(this._supplierNodes, supplierNum);
+    if (this.#width === 0 || this.#height === 0) this.resize();
+    this.resizeNodes(this.#consumerNodes, consumerNum);
+    this.resizeNodes(this.#supplierNodes, supplierNum);
   }
 
   public scatterAll(now: number, duration: number): void {
-    for (const n of this._consumerNodes) {
+    for (const n of this.#consumerNodes) {
       this.setTarget(n, this.randomX(), this.randomY(), now, duration);
     }
-    for (const n of this._supplierNodes) {
+    for (const n of this.#supplierNodes) {
       this.setTarget(n, this.randomX(), this.randomY(), now, duration);
     }
   }
@@ -69,8 +70,8 @@ export class CanvasRenderer {
   ): void {
     for (const m of matches) {
       if (m.phase !== phase) continue;
-      const consumer = this._consumerNodes[m.consumerId];
-      const supplier = this._supplierNodes[m.supplierId];
+      const consumer = this.#consumerNodes[m.consumerId];
+      const supplier = this.#supplierNodes[m.supplierId];
       if (consumer === undefined || supplier === undefined) continue;
       const tx = this.clampX(supplier.toX + (Math.random() * 3 - 1) * NODE_SIZE);
       const ty = this.clampY(supplier.toY + (Math.random() * 3 - 1) * NODE_SIZE);
@@ -79,8 +80,8 @@ export class CanvasRenderer {
   }
 
   public sendHome(now: number, duration: number): void {
-    const band = Math.max(0, this._h - NODE_SIZE) / 3;
-    for (const n of this._supplierNodes) {
+    const band = Math.max(0, this.#height - NODE_SIZE) / 3;
+    for (const n of this.#supplierNodes) {
       this.setTarget(
         n,
         this.randomX(),
@@ -89,7 +90,7 @@ export class CanvasRenderer {
         duration,
       );
     }
-    for (const n of this._consumerNodes) {
+    for (const n of this.#consumerNodes) {
       this.setTarget(
         n,
         this.randomX(),
@@ -101,21 +102,22 @@ export class CanvasRenderer {
   }
 
   public tick(now: number): void {
-    this._ctx.clearRect(0, 0, this._w, this._h);
-    this.drawNodes(this._supplierNodes, SUPPLIER_COLOR, now);
-    this.drawNodes(this._consumerNodes, CONSUMER_COLOR, now);
+    this.#context.clearRect(0, 0, this.#width, this.#height);
+    this.drawNodes(this.#supplierNodes, SUPPLIER_COLOR, now);
+    this.drawNodes(this.#consumerNodes, CONSUMER_COLOR, now);
   }
 
   private drawNodes(nodes: NodeView[], color: string, now: number): void {
-    this._ctx.fillStyle = color;
+    this.#context.fillStyle = color;
     for (const n of nodes) {
-      const p = n.durationMs <= 0 ? 1 : clamp((now - n.startMs) / n.durationMs, 0, 1);
+      const p =
+        n.durationMs <= 0 ? 1 : MathUtils.clamp((now - n.startMs) / n.durationMs, 0, 1);
       const e = easeInOutQuad(p);
       n.x = n.fromX + (n.toX - n.fromX) * e;
       n.y = n.fromY + (n.toY - n.fromY) * e;
-      this._ctx.beginPath();
-      this._ctx.arc(n.x, n.y, NODE_RADIUS, 0, Math.PI * 2);
-      this._ctx.fill();
+      this.#context.beginPath();
+      this.#context.arc(n.x, n.y, NODE_RADIUS, 0, Math.PI * 2);
+      this.#context.fill();
     }
   }
 
@@ -146,24 +148,28 @@ export class CanvasRenderer {
   }
 
   private randomX(): number {
-    return NODE_RADIUS + Math.random() * Math.max(0, this._w - NODE_SIZE);
+    return NODE_RADIUS + Math.random() * Math.max(0, this.#width - NODE_SIZE);
   }
 
   private randomY(): number {
-    return NODE_RADIUS + Math.random() * Math.max(0, this._h - NODE_SIZE);
+    return NODE_RADIUS + Math.random() * Math.max(0, this.#height - NODE_SIZE);
   }
 
-  private clampX(v: number): number {
-    return clamp(v, NODE_RADIUS, Math.max(NODE_RADIUS, this._w - NODE_RADIUS));
+  private clampX(value: number): number {
+    return MathUtils.clamp(
+      value,
+      NODE_RADIUS,
+      Math.max(NODE_RADIUS, this.#width - NODE_RADIUS),
+    );
   }
 
-  private clampY(v: number): number {
-    return clamp(v, NODE_RADIUS, Math.max(NODE_RADIUS, this._h - NODE_RADIUS));
+  private clampY(value: number): number {
+    return MathUtils.clamp(
+      value,
+      NODE_RADIUS,
+      Math.max(NODE_RADIUS, this.#height - NODE_RADIUS),
+    );
   }
-}
-
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.min(hi, Math.max(lo, v));
 }
 
 function easeInOutQuad(t: number): number {

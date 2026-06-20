@@ -48,4 +48,8 @@ export class MathUtils {
       Math.abs(std * Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v)) + mu
     );
   }
+
+  public static clamp(value: number, mix: number, max: number): number {
+    return Math.min(max, Math.max(mix, value));
+  }
 }

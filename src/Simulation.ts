@@ -12,12 +12,10 @@ import { Walker } from "./Walker";
 
 const INITIAL_EQUILIBRIUM = 100;
 const MAX_FRAME_MS = 50;
-
 const TRADE_PAUSE_MS = 600;
 const ENCOUNTER_LOCK_MS = 900;
 const COOLDOWN_MS = 4000;
 const ENCOUNTER_RADIUS = NODE_SIZE * 1.3;
-
 const WINDOW_MS = 8000;
 const CHART_INTERVAL_MS = 300;
 const EQ_SAMPLE_MS = 3000;
@@ -205,22 +203,22 @@ export class SimulationController {
 
   #detectEncounters(): void {
     const radiusSq = ENCOUNTER_RADIUS * ENCOUNTER_RADIUS;
-    for (let ci = 0; ci < this.#consumers.length; ci++) {
-      const consumer = this.#consumers[ci];
-      if (!this.#available(consumer) || !this.#market.isConsumerActive(ci)) continue;
+    for (let cid = 0; cid < this.#consumers.length; cid++) {
+      const consumer = this.#consumers[cid];
+      if (!this.#available(consumer) || !this.#market.isConsumerActive(cid)) continue;
       const cx = consumer.walker.x;
       const cy = consumer.walker.y;
-      for (let si = 0; si < this.#suppliers.length; si++) {
-        const supplier = this.#suppliers[si];
-        if (!this.#available(supplier) || !this.#market.isSupplierActive(si)) continue;
+      for (let sid = 0; sid < this.#suppliers.length; sid++) {
+        const supplier = this.#suppliers[sid];
+        if (!this.#available(supplier) || !this.#market.isSupplierActive(sid)) continue;
         const dx = cx - supplier.walker.x;
         const dy = cy - supplier.walker.y;
         if (dx * dx + dy * dy > radiusSq) continue;
         this.#freeze(consumer);
         this.#freeze(supplier);
         this.#trades.push({
-          consumerId: ci,
-          supplierId: si,
+          consumerId: cid,
+          supplierId: sid,
           resolveAt: this.#simNow + TRADE_PAUSE_MS,
         });
         break;

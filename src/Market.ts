@@ -26,10 +26,10 @@ export type NodeInfo = ConsumerInfo | SupplierInfo;
 
 export interface CurvePoint {
   quantity: number;
-  bid: number;
-  ask: number;
-  maxPayable: number;
-  minSellable: number;
+  bid: number | null;
+  ask: number | null;
+  maxPayable: number | null;
+  minSellable: number | null;
 }
 
 export interface TradeOutcome {
@@ -153,17 +153,17 @@ export class Market {
     const asks = activeSuppliers.map((s) => s.askPrice).sort((a, b) => a - b);
     const payables = activeConsumers.map((c) => c.maxPayable).sort((a, b) => b - a);
     const sellables = activeSuppliers.map((s) => s.minSellable).sort((a, b) => a - b);
-    const at = (values: number[], index: number): number =>
-      values[Math.min(index, values.length - 1)];
+    const at = (values: number[], index: number): number | null =>
+      index < values.length ? values[index] : null;
     const points: CurvePoint[] = [];
     const quantityCount = Math.max(bids.length, asks.length);
-    for (let quantity = 0; quantity < quantityCount; quantity++) {
+    for (let i = 0; i < quantityCount; i++) {
       points.push({
-        quantity,
-        bid: at(bids, quantity),
-        ask: at(asks, quantity),
-        maxPayable: at(payables, quantity),
-        minSellable: at(sellables, quantity),
+        quantity: i,
+        bid: at(bids, i),
+        ask: at(asks, i),
+        maxPayable: at(payables, i),
+        minSellable: at(sellables, i),
       });
     }
     return points;

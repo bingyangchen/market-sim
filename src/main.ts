@@ -1,5 +1,3 @@
-import "./style.scss";
-
 import { DSCurveChart, MarketEqChart, SurplusChart } from "./Chart";
 import { type DayResult, Market } from "./Market";
 import { MathUtils } from "./MathUtils";

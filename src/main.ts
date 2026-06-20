@@ -6,6 +6,7 @@ import { CanvasRenderer } from "./Renderer";
 const INITIAL_EQ = 100;
 const DEFAULT_PAUSE_TIME = 100;
 const ANIMATION_MIN_MS = 40;
+const SLIDER_TWEEN_MS = 150;
 
 const canvas = document.getElementById("animation-field");
 const marketEqChart = document.getElementById("market-eq-chart");
@@ -141,12 +142,16 @@ function resume(): void {
   rafId = requestAnimationFrame(frame);
 }
 
+function commitPauseTime(value: number): void {
+  pauseTime = value > 0 ? value : DEFAULT_PAUSE_TIME;
+  document.body.classList.toggle("animation-hidden", pauseTime < ANIMATION_MIN_MS);
+}
+
 function applyPauseTime(): void {
   if (pauseTimeInput instanceof HTMLInputElement) {
     const parsed = parseInt(pauseTimeInput.value);
-    pauseTime = isNaN(parsed) || parsed <= 0 ? DEFAULT_PAUSE_TIME : parsed;
+    commitPauseTime(isNaN(parsed) ? DEFAULT_PAUSE_TIME : parsed);
     syncSlider(pauseTimeInput, pauseTimeShow);
-    document.body.classList.toggle("animation-hidden", pauseTime < ANIMATION_MIN_MS);
   }
 }
 
@@ -193,6 +198,61 @@ function syncSlider(input: HTMLInputElement, show: Element | null): void {
   input.style.setProperty("--pct", `${pct}%`);
 }
 
+function smoothBindSlider(
+  input: HTMLInputElement,
+  show: Element | null,
+  onChange?: (value: number) => void,
+): void {
+  let dragging = false;
+  let displayValue = Number(input.value);
+  let tweenRaf = 0;
+
+  const render = (value: number): void => {
+    input.value = String(value);
+    syncSlider(input, show);
+    displayValue = Number(input.value);
+  };
+
+  const tweenTo = (target: number): void => {
+    cancelAnimationFrame(tweenRaf);
+    const from = displayValue;
+    onChange?.(target);
+    if (from === target) {
+      render(target);
+      return;
+    }
+    const startTime = performance.now();
+    const stepFrame = (now: number): void => {
+      const t = Math.min((now - startTime) / SLIDER_TWEEN_MS, 1);
+      const eased = 1 - Math.pow(1 - t, 3);
+      render(Math.round(from + (target - from) * eased));
+      if (t < 1) tweenRaf = requestAnimationFrame(stepFrame);
+    };
+    tweenRaf = requestAnimationFrame(stepFrame);
+  };
+
+  const endDrag = (): void => {
+    dragging = false;
+  };
+
+  input.addEventListener("pointerdown", endDrag);
+  input.addEventListener("pointermove", (e: PointerEvent) => {
+    if (e.buttons !== 0) dragging = true;
+  });
+  input.addEventListener("pointerup", endDrag);
+  input.addEventListener("pointercancel", endDrag);
+  input.addEventListener("input", () => {
+    const target = Number(input.value);
+    if (dragging) {
+      cancelAnimationFrame(tweenRaf);
+      render(target);
+      onChange?.(target);
+    } else {
+      tweenTo(target);
+    }
+  });
+}
+
 function updateConsumerNum(): void {
   if (numOfConsumerInput instanceof HTMLInputElement) {
     syncSlider(numOfConsumerInput, numOfConsumerShow);
@@ -229,13 +289,13 @@ function addAllEventListeners(): void {
   if (
     runPauseBtn !== null &&
     clearBtn !== null &&
-    numOfConsumerInput !== null &&
-    numOfSupplierInput !== null &&
-    pauseTimeInput !== null
+    numOfConsumerInput instanceof HTMLInputElement &&
+    numOfSupplierInput instanceof HTMLInputElement &&
+    pauseTimeInput instanceof HTMLInputElement
   ) {
-    numOfConsumerInput.addEventListener("input", updateConsumerNum);
-    numOfSupplierInput.addEventListener("input", updateSupplierNum);
-    pauseTimeInput.addEventListener("input", applyPauseTime);
+    smoothBindSlider(numOfConsumerInput, numOfConsumerShow);
+    smoothBindSlider(numOfSupplierInput, numOfSupplierShow);
+    smoothBindSlider(pauseTimeInput, pauseTimeShow, commitPauseTime);
     runPauseBtn.addEventListener("click", start);
     clearBtn.addEventListener("click", () => location.reload());
   }

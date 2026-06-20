@@ -15,11 +15,11 @@ const surplusChart = document.getElementById("surplus-chart");
 const runPauseBtn = document.getElementById("run-pause-btn");
 const clearBtn = document.getElementById("clear-btn");
 const numOfConsumerInput = document.getElementById("number-of-consumer");
-const numOfConsumerShow = document.getElementById("consumer-num-show");
+const numOfConsumerText = document.getElementById("consumer-num-text");
 const numOfSupplierInput = document.getElementById("number-of-supplier");
-const numOfSupplierShow = document.getElementById("supplier-num-show");
+const numOfSupplierText = document.getElementById("supplier-num-text");
 const pauseTimeInput = document.getElementById("pause-time");
-const pauseTimeShow = document.getElementById("pause-time-show");
+const pauseTimeText = document.getElementById("pause-time-text");
 const allTabs = document.getElementsByClassName("tab");
 const allInfoCharts = document.getElementsByClassName("info-chart");
 
@@ -151,7 +151,7 @@ function applyPauseTime(): void {
   if (pauseTimeInput instanceof HTMLInputElement) {
     const parsed = parseInt(pauseTimeInput.value);
     commitPauseTime(isNaN(parsed) ? DEFAULT_PAUSE_TIME : parsed);
-    syncSlider(pauseTimeInput, pauseTimeShow);
+    syncSlider(pauseTimeInput, pauseTimeText);
   }
 }
 
@@ -190,8 +190,8 @@ function initAllUserInputs(): void {
   }
 }
 
-function syncSlider(input: HTMLInputElement, show: Element | null): void {
-  if (show !== null) show.textContent = input.value;
+function syncSlider(input: HTMLInputElement, text: Element | null): void {
+  if (text !== null) text.textContent = input.value;
   const min = Number(input.min);
   const max = Number(input.max);
   const pct = max > min ? ((Number(input.value) - min) / (max - min)) * 100 : 0;
@@ -200,7 +200,7 @@ function syncSlider(input: HTMLInputElement, show: Element | null): void {
 
 function smoothBindSlider(
   input: HTMLInputElement,
-  show: Element | null,
+  text: Element | null,
   onChange?: (value: number) => void,
 ): void {
   let dragging = false;
@@ -209,7 +209,7 @@ function smoothBindSlider(
 
   const render = (value: number): void => {
     input.value = String(value);
-    syncSlider(input, show);
+    syncSlider(input, text);
     displayValue = Number(input.value);
   };
 
@@ -255,13 +255,13 @@ function smoothBindSlider(
 
 function updateConsumerNum(): void {
   if (numOfConsumerInput instanceof HTMLInputElement) {
-    syncSlider(numOfConsumerInput, numOfConsumerShow);
+    syncSlider(numOfConsumerInput, numOfConsumerText);
   }
 }
 
 function updateSupplierNum(): void {
   if (numOfSupplierInput instanceof HTMLInputElement) {
-    syncSlider(numOfSupplierInput, numOfSupplierShow);
+    syncSlider(numOfSupplierInput, numOfSupplierText);
   }
 }
 
@@ -293,9 +293,9 @@ function addAllEventListeners(): void {
     numOfSupplierInput instanceof HTMLInputElement &&
     pauseTimeInput instanceof HTMLInputElement
   ) {
-    smoothBindSlider(numOfConsumerInput, numOfConsumerShow);
-    smoothBindSlider(numOfSupplierInput, numOfSupplierShow);
-    smoothBindSlider(pauseTimeInput, pauseTimeShow, commitPauseTime);
+    smoothBindSlider(numOfConsumerInput, numOfConsumerText);
+    smoothBindSlider(numOfSupplierInput, numOfSupplierText);
+    smoothBindSlider(pauseTimeInput, pauseTimeText, commitPauseTime);
     runPauseBtn.addEventListener("click", start);
     clearBtn.addEventListener("click", () => location.reload());
   }

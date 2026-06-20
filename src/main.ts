@@ -8,20 +8,31 @@ const DEFAULT_PAUSE_TIME = 100;
 const ANIMATION_MIN_MS = 40;
 const SLIDER_TWEEN_MS = 150;
 
-const canvas = document.getElementById("animation-field");
-const marketEqChart = document.getElementById("market-eq-chart");
-const curveChart = document.getElementById("demand-supply-chart");
-const surplusChart = document.getElementById("surplus-chart");
-const runPauseBtn = document.getElementById("run-pause-btn");
-const clearBtn = document.getElementById("clear-btn");
-const numOfConsumerInput = document.getElementById("number-of-consumer");
-const numOfConsumerText = document.getElementById("consumer-num-text");
-const numOfSupplierInput = document.getElementById("number-of-supplier");
-const numOfSupplierText = document.getElementById("supplier-num-text");
-const pauseTimeInput = document.getElementById("pause-time");
-const pauseTimeText = document.getElementById("pause-time-text");
-const allTabs = document.getElementsByClassName("tab");
-const allInfoCharts = document.getElementsByClassName("info-chart");
+function requireElement<T extends HTMLElement>(
+  id: string,
+  ElementClass: new () => T,
+): T {
+  const element = document.getElementById(id);
+  if (element instanceof ElementClass) return element;
+  const expected = (ElementClass as unknown as { name: string }).name;
+  const actual = element === null ? "missing" : element.nodeName.toLowerCase();
+  throw new Error(`Element #${id} must be a ${expected}, but it is ${actual}.`);
+}
+
+const canvas = requireElement("animation-field", HTMLCanvasElement);
+const marketEqChart = requireElement("market-eq-chart", HTMLDivElement);
+const curveChart = requireElement("demand-supply-chart", HTMLDivElement);
+const surplusChart = requireElement("surplus-chart", HTMLDivElement);
+const runPauseBtn = requireElement("run-pause-btn", HTMLButtonElement);
+const clearBtn = requireElement("clear-btn", HTMLButtonElement);
+const numOfConsumerInput = requireElement("number-of-consumer", HTMLInputElement);
+const numOfConsumerText = requireElement("consumer-num-text", HTMLSpanElement);
+const numOfSupplierInput = requireElement("number-of-supplier", HTMLInputElement);
+const numOfSupplierText = requireElement("supplier-num-text", HTMLSpanElement);
+const pauseTimeInput = requireElement("pause-time", HTMLInputElement);
+const pauseTimeText = requireElement("pause-time-text", HTMLSpanElement);
+const allTabs = [...document.querySelectorAll<HTMLElement>(".tab")];
+const allInfoCharts = [...document.querySelectorAll<HTMLElement>(".info-chart")];
 
 let market: Market;
 let renderer: CanvasRenderer;
@@ -76,15 +87,10 @@ function applyPhase(phase: number, now: number): void {
 }
 
 function reconcilePopulation(): void {
-  if (
-    numOfConsumerInput instanceof HTMLInputElement &&
-    numOfSupplierInput instanceof HTMLInputElement
-  ) {
-    const cNum = parseInt(numOfConsumerInput.value);
-    const sNum = parseInt(numOfSupplierInput.value);
-    market.setPopulation(cNum, sNum);
-    renderer.setPopulation(cNum, sNum);
-  }
+  const consumerCount = parseInt(numOfConsumerInput.value);
+  const supplierCount = parseInt(numOfSupplierInput.value);
+  market.setPopulation(consumerCount, supplierCount);
+  renderer.setPopulation(consumerCount, supplierCount);
 }
 
 function updateCharts(result: DayResult): void {
@@ -106,27 +112,20 @@ function pushEquilibrium(dealPrices: number[]): void {
 }
 
 function start(): void {
-  if (
-    canvas instanceof HTMLCanvasElement &&
-    marketEqChart instanceof HTMLElement &&
-    surplusChart instanceof HTMLElement &&
-    curveChart instanceof HTMLElement
-  ) {
-    document.body.classList.remove("setup");
-    applyPauseTime();
-    market = new Market(INITIAL_EQ);
-    renderer = new CanvasRenderer(canvas);
-    marketEqChartDrawer = new MarketEqChart(marketEqChart, INITIAL_EQ);
-    curveChartDrawer = new DSCurveChart(curveChart);
-    surplusChartDrawer = new SurplusChart(surplusChart);
-    marketEqData = [["Day", "Mkt. Eq."]];
-    dayStartMs = null;
-    currentPhase = -1;
-    dayResult = null;
-    running = true;
-    changeRunBtnToPauseBtn();
-    rafId = requestAnimationFrame(frame);
-  }
+  document.body.classList.remove("setup");
+  applyPauseTime();
+  market = new Market(INITIAL_EQ);
+  renderer = new CanvasRenderer(canvas);
+  marketEqChartDrawer = new MarketEqChart(marketEqChart, INITIAL_EQ);
+  curveChartDrawer = new DSCurveChart(curveChart);
+  surplusChartDrawer = new SurplusChart(surplusChart);
+  marketEqData = [["Day", "Mkt. Eq."]];
+  dayStartMs = null;
+  currentPhase = -1;
+  dayResult = null;
+  running = true;
+  changeRunBtnToPauseBtn();
+  rafId = requestAnimationFrame(frame);
 }
 
 function pause(): void {
@@ -148,50 +147,38 @@ function commitPauseTime(value: number): void {
 }
 
 function applyPauseTime(): void {
-  if (pauseTimeInput instanceof HTMLInputElement) {
-    const parsed = parseInt(pauseTimeInput.value);
-    commitPauseTime(isNaN(parsed) ? DEFAULT_PAUSE_TIME : parsed);
-    syncSlider(pauseTimeInput, pauseTimeText);
-  }
+  const parsed = parseInt(pauseTimeInput.value);
+  commitPauseTime(isNaN(parsed) ? DEFAULT_PAUSE_TIME : parsed);
+  syncSlider(pauseTimeInput, pauseTimeText);
 }
 
-function highlightTab(e: Event): void {
-  for (let i = 0; i < allTabs.length; i++) {
-    if (allTabs[i] === e.currentTarget && allInfoCharts[i] instanceof HTMLElement) {
-      allTabs[i].classList.add("active");
-      allInfoCharts[i].classList.add("active");
-    } else {
-      allTabs[i].classList.remove("active");
-      allInfoCharts[i].classList.remove("active");
-    }
-  }
+function highlightTab(event: Event): void {
+  allTabs.forEach((tab, index) => {
+    const isActive = tab === event.currentTarget;
+    tab.classList.toggle("active", isActive);
+    allInfoCharts[index].classList.toggle("active", isActive);
+  });
 }
 
 function initAllUserInputs(): void {
-  if (
-    numOfConsumerInput instanceof HTMLInputElement &&
-    numOfSupplierInput instanceof HTMLInputElement &&
-    pauseTimeInput instanceof HTMLInputElement
-  ) {
-    numOfConsumerInput.min = "1";
-    numOfConsumerInput.max = "300";
-    numOfConsumerInput.step = "1";
-    numOfConsumerInput.value = "30";
+  numOfConsumerInput.min = "1";
+  numOfConsumerInput.max = "300";
+  numOfConsumerInput.step = "1";
+  numOfConsumerInput.value = "30";
 
-    numOfSupplierInput.min = "1";
-    numOfSupplierInput.max = "300";
-    numOfSupplierInput.step = "1";
-    numOfSupplierInput.value = "30";
+  numOfSupplierInput.min = "1";
+  numOfSupplierInput.max = "300";
+  numOfSupplierInput.step = "1";
+  numOfSupplierInput.value = "30";
 
-    pauseTimeInput.min = "20";
-    pauseTimeInput.max = "1000";
-    pauseTimeInput.step = "5";
-    pauseTimeInput.value = String(DEFAULT_PAUSE_TIME);
-  }
+  pauseTimeInput.min = "20";
+  pauseTimeInput.max = "1000";
+  pauseTimeInput.step = "5";
+  pauseTimeInput.value = String(DEFAULT_PAUSE_TIME);
 }
 
-function syncSlider(input: HTMLInputElement, text: Element | null): void {
-  if (text !== null) text.textContent = input.value;
+function syncSlider(input: HTMLInputElement, text: HTMLElement): void {
+  text.textContent = input.value;
   const min = Number(input.min);
   const max = Number(input.max);
   const pct = max > min ? ((Number(input.value) - min) / (max - min)) * 100 : 0;
@@ -200,7 +187,7 @@ function syncSlider(input: HTMLInputElement, text: Element | null): void {
 
 function smoothBindSlider(
   input: HTMLInputElement,
-  text: Element | null,
+  text: HTMLElement,
   onChange?: (value: number) => void,
 ): void {
   let dragging = false;
@@ -253,56 +240,30 @@ function smoothBindSlider(
   });
 }
 
-function updateConsumerNum(): void {
-  if (numOfConsumerInput instanceof HTMLInputElement) {
-    syncSlider(numOfConsumerInput, numOfConsumerText);
-  }
-}
-
-function updateSupplierNum(): void {
-  if (numOfSupplierInput instanceof HTMLInputElement) {
-    syncSlider(numOfSupplierInput, numOfSupplierText);
-  }
-}
-
 function changeRunBtnToPauseBtn(): void {
-  if (runPauseBtn instanceof HTMLButtonElement) {
-    runPauseBtn.removeEventListener("click", start);
-    runPauseBtn.removeEventListener("click", resume);
-    runPauseBtn.innerHTML = "PAUSE";
-    runPauseBtn.addEventListener("click", pause);
-  }
+  runPauseBtn.removeEventListener("click", start);
+  runPauseBtn.removeEventListener("click", resume);
+  runPauseBtn.innerHTML = "PAUSE";
+  runPauseBtn.addEventListener("click", pause);
 }
 
 function changePauseBtnToContinueBtn(): void {
-  if (runPauseBtn instanceof HTMLButtonElement) {
-    runPauseBtn.removeEventListener("click", pause);
-    runPauseBtn.innerHTML = "RUN";
-    runPauseBtn.addEventListener("click", resume);
-  }
+  runPauseBtn.removeEventListener("click", pause);
+  runPauseBtn.innerHTML = "RUN";
+  runPauseBtn.addEventListener("click", resume);
 }
 
 function addAllEventListeners(): void {
-  for (const each of allTabs) {
-    if (each instanceof HTMLElement) each.addEventListener("click", highlightTab);
-  }
-  if (
-    runPauseBtn !== null &&
-    clearBtn !== null &&
-    numOfConsumerInput instanceof HTMLInputElement &&
-    numOfSupplierInput instanceof HTMLInputElement &&
-    pauseTimeInput instanceof HTMLInputElement
-  ) {
-    smoothBindSlider(numOfConsumerInput, numOfConsumerText);
-    smoothBindSlider(numOfSupplierInput, numOfSupplierText);
-    smoothBindSlider(pauseTimeInput, pauseTimeText, commitPauseTime);
-    runPauseBtn.addEventListener("click", start);
-    clearBtn.addEventListener("click", () => location.reload());
-  }
+  for (const tab of allTabs) tab.addEventListener("click", highlightTab);
+  smoothBindSlider(numOfConsumerInput, numOfConsumerText);
+  smoothBindSlider(numOfSupplierInput, numOfSupplierText);
+  smoothBindSlider(pauseTimeInput, pauseTimeText, commitPauseTime);
+  runPauseBtn.addEventListener("click", start);
+  clearBtn.addEventListener("click", () => location.reload());
 }
 
 initAllUserInputs();
-updateConsumerNum();
-updateSupplierNum();
+syncSlider(numOfConsumerInput, numOfConsumerText);
+syncSlider(numOfSupplierInput, numOfSupplierText);
 applyPauseTime();
 addAllEventListeners();

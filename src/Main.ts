@@ -72,12 +72,10 @@ function frame(now: number): void {
 }
 
 function beginDay(now: number): void {
-  // Reconcile population
   const consumerCount = parseInt(numOfConsumerInput.value);
   const supplierCount = parseInt(numOfSupplierInput.value);
   market.setPopulation(consumerCount, supplierCount);
   renderer.setPopulation(consumerCount, supplierCount);
-
   dayResult = market.step();
   updateCharts(dayResult);
   dayStartMs = now;

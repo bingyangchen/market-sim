@@ -1,6 +1,9 @@
 import { Consumer, Supplier } from "./Individual";
 import { MathUtils } from "./MathUtils";
 
+const OPENING_MARGIN = 0.4;
+const MIN_PRICE = 1;
+
 export type Role = "consumer" | "supplier";
 
 export interface ConsumerInfo {
@@ -47,22 +50,40 @@ export class Market {
   readonly #equilibrium: number;
   #consumers: Consumer[];
   #suppliers: Supplier[];
+  #now = 0;
+  #referencePrice: number;
 
   public constructor(initialEquilibrium: number) {
     this.#equilibrium = initialEquilibrium;
+    this.#referencePrice = initialEquilibrium;
     this.#consumers = [];
     this.#suppliers = [];
   }
 
   public setPopulation(consumerCount: number, supplierCount: number): void {
     while (this.#consumers.length < consumerCount) {
-      this.#consumers.push(new Consumer(this.#consumers.length, this.#generatePrice()));
+      const consumer = new Consumer(this.#consumers.length, this.#generatePrice());
+      this.#enterConsumer(consumer);
+      this.#consumers.push(consumer);
     }
     this.#consumers.length = consumerCount;
     while (this.#suppliers.length < supplierCount) {
-      this.#suppliers.push(new Supplier(this.#suppliers.length, this.#generatePrice()));
+      const supplier = new Supplier(this.#suppliers.length, this.#generatePrice());
+      this.#enterSupplier(supplier);
+      this.#suppliers.push(supplier);
     }
     this.#suppliers.length = supplierCount;
+  }
+
+  public tick(now: number, referencePrice: number): void {
+    this.#now = now;
+    this.#referencePrice = referencePrice;
+    for (const consumer of this.#consumers) {
+      if (consumer.active) consumer.updateOffer(now);
+    }
+    for (const supplier of this.#suppliers) {
+      if (supplier.active) supplier.updateOffer(now);
+    }
   }
 
   public isConsumerActive(id: number): boolean {
@@ -78,11 +99,7 @@ export class Market {
     const supplier = this.#suppliers[supplierId];
     if (consumer === undefined || supplier === undefined) return NO_DEAL;
 
-    if (consumer.bidPrice < supplier.askPrice) {
-      consumer.onFailedEncounter();
-      supplier.onFailedEncounter();
-      return NO_DEAL;
-    }
+    if (consumer.bidPrice < supplier.askPrice) return NO_DEAL;
 
     const price = (consumer.bidPrice + supplier.askPrice) / 2;
     const outcome: TradeOutcome = {
@@ -91,17 +108,19 @@ export class Market {
       consumerSurplus: consumer.maxPayable - price,
       producerSurplus: price - supplier.minSellable,
     };
-    consumer.onDeal();
-    supplier.onDeal();
+    consumer.leaveMarket();
+    supplier.leaveMarket();
     return outcome;
   }
 
   public replenishConsumer(id: number): void {
-    this.#consumers[id]?.replenish();
+    const consumer = this.#consumers[id];
+    if (consumer !== undefined) this.#enterConsumer(consumer);
   }
 
   public replenishSupplier(id: number): void {
-    this.#suppliers[id]?.replenish();
+    const supplier = this.#suppliers[id];
+    if (supplier !== undefined) this.#enterSupplier(supplier);
   }
 
   public describe(role: Role, id: number): NodeInfo | null {
@@ -148,6 +167,24 @@ export class Market {
       });
     }
     return points;
+  }
+
+  #enterConsumer(consumer: Consumer): void {
+    const opening = MathUtils.clamp(
+      this.#referencePrice * (1 - OPENING_MARGIN),
+      MIN_PRICE,
+      consumer.maxPayable,
+    );
+    consumer.enterMarket(this.#now, opening);
+  }
+
+  #enterSupplier(supplier: Supplier): void {
+    const opening = MathUtils.clamp(
+      this.#referencePrice * (1 + OPENING_MARGIN),
+      supplier.minSellable,
+      this.#equilibrium * 2,
+    );
+    supplier.enterMarket(this.#now, opening);
   }
 
   #generatePrice(): number {

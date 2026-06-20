@@ -1,42 +1,52 @@
 import { MathUtils } from "./MathUtils";
 
+const CONCESSION_MS = 5000;
+
 export abstract class Individual {
   public readonly id: number;
   public active = true;
-  protected aggressiveness: number;
+  protected concessionMs = CONCESSION_MS;
+  #roundStart = 0;
+  #opening = 0;
+  #offer = 0;
 
   public constructor(id: number) {
     this.id = id;
-    this.aggressiveness = MathUtils.oneTailNormalSample(0, 0.25, "right");
   }
 
-  public onDeal(): void {
-    this.aggressiveness *= 1.1;
-    this.active = false;
-    this.reprice();
-  }
-
-  public onFailedEncounter(): void {
-    this.aggressiveness /= 1.1;
-    this.reprice();
-  }
-
-  public replenish(): void {
+  public enterMarket(now: number, opening: number): void {
     this.active = true;
-    this.reprice();
+    this.#roundStart = now;
+    this.#opening = opening;
+    this.#offer = opening;
   }
 
-  protected abstract reprice(): void;
+  public leaveMarket(): void {
+    this.active = false;
+  }
+
+  public updateOffer(now: number): void {
+    const progress = MathUtils.clamp(
+      (now - this.#roundStart) / this.concessionMs,
+      0,
+      1,
+    );
+    this.#offer = this.#opening + (this.reservation - this.#opening) * progress;
+  }
+
+  protected get offer(): number {
+    return this.#offer;
+  }
+
+  protected abstract get reservation(): number;
 }
 
 export class Consumer extends Individual {
   readonly #maxPayable: number;
-  #bidPrice = 0;
 
   public constructor(id: number, maxPayable: number) {
     super(id);
     this.#maxPayable = maxPayable;
-    this.reprice();
   }
 
   public get maxPayable(): number {
@@ -44,22 +54,20 @@ export class Consumer extends Individual {
   }
 
   public get bidPrice(): number {
-    return this.#bidPrice;
+    return this.offer;
   }
 
-  protected reprice(): void {
-    this.#bidPrice = this.#maxPayable * Math.max(0, 1 - this.aggressiveness);
+  protected get reservation(): number {
+    return this.#maxPayable;
   }
 }
 
 export class Supplier extends Individual {
   readonly #minSellable: number;
-  #askPrice = 0;
 
   public constructor(id: number, minSellable: number) {
     super(id);
     this.#minSellable = minSellable;
-    this.reprice();
   }
 
   public get minSellable(): number {
@@ -67,10 +75,10 @@ export class Supplier extends Individual {
   }
 
   public get askPrice(): number {
-    return this.#askPrice;
+    return this.offer;
   }
 
-  protected reprice(): void {
-    this.#askPrice = this.#minSellable * (1 + this.aggressiveness);
+  protected get reservation(): number {
+    return this.#minSellable;
   }
 }

@@ -134,6 +134,7 @@ export class SimulationController {
     this.#simNow += simDt;
 
     this.#stepWalkers(simDt);
+    this.#market.tick(this.#simNow, this.#referencePrice());
     this.#processReactivations();
     this.#resolveTrades();
     this.#detectEncounters();
@@ -269,6 +270,15 @@ export class SimulationController {
       eqChanged = true;
     }
     if (eqChanged) this.#equilibriumChart.render(this.#equilibriumHistory);
+  }
+
+  #referencePrice(): number {
+    if (this.#binPrices.length > 0) return MathUtils.median(this.#binPrices);
+    for (let i = this.#equilibriumHistory.length - 1; i >= 0; i--) {
+      const price = this.#equilibriumHistory[i][1];
+      if (price !== null) return price;
+    }
+    return INITIAL_EQUILIBRIUM;
   }
 
   #render(now: number): void {

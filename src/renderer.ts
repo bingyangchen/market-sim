@@ -1,4 +1,4 @@
-import type { MatchEvent, MatchPhase } from "./market.js";
+import type { MatchEvent, MatchPhase } from "./Market";
 
 const NODE_SIZE = 20;
 const NODE_RADIUS = NODE_SIZE / 2;

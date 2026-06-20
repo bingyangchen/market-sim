@@ -1,4 +1,4 @@
-import { MathUtils } from "./myMath.js";
+import { MathUtils } from "./MathUtils";
 
 export abstract class Individual {
   public readonly id: number;

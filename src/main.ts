@@ -1,9 +1,9 @@
 import "./style.scss";
 
-import { DSCurveChart, MarketEqChart, SurplusChart } from "./chart.js";
-import { type DayResult, Market } from "./market.js";
-import { MathUtils } from "./myMath.js";
-import { CanvasRenderer } from "./renderer.js";
+import { DSCurveChart, MarketEqChart, SurplusChart } from "./Chart";
+import { type DayResult, Market } from "./Market";
+import { MathUtils } from "./MathUtils";
+import { CanvasRenderer } from "./Renderer";
 
 const INITIAL_EQ = 100;
 const DEFAULT_PAUSE_TIME = 40;

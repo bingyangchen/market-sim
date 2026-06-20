@@ -1,5 +1,5 @@
-import { Consumer, Supplier } from "./individual.js";
-import { MathUtils } from "./myMath.js";
+import { Consumer, Supplier } from "./Individual";
+import { MathUtils } from "./MathUtils";
 
 export type MatchPhase = 1 | 2;
 

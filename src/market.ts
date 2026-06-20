@@ -146,7 +146,6 @@ export class Market {
     const asks = this._suppliers.map((s) => s.askPrice).sort((a, b) => a - b);
     const payables = this._consumers.map((c) => c.maxPayable).sort((a, b) => b - a);
     const sellables = this._suppliers.map((s) => s.minSellable).sort((a, b) => a - b);
-
     const rows: (number[] | string[])[] = [["Q", "d", "s", "D", "S"]];
     const maxLoop = Math.max(bids.length, asks.length);
     for (let q = 0; q < maxLoop; q++) {

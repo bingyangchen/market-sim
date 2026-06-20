@@ -1,4 +1,5 @@
 import { MyMath } from "./myMath.js";
+
 export class PriceMachine {
   private _equilibrium: number;
 

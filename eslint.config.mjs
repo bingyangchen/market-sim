@@ -27,6 +27,8 @@ export default tseslint.config(
       ],
       "padding-line-between-statements": [
         "error",
+        { blankLine: "always", prev: "import", next: "*" },
+        { blankLine: "any", prev: "import", next: "import" },
         { blankLine: "always", prev: "function", next: "function" },
         { blankLine: "always", prev: "class", next: "class" },
         { blankLine: "always", prev: "export", next: "export" },

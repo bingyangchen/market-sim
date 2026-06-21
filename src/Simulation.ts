@@ -26,7 +26,6 @@ type EquilibriumPoint = [seconds: number, price: number | null];
 class Agent<T extends Individual> {
   public readonly individual: T;
   public readonly walker: Walker;
-  #trading = false;
   #lockUntil = 0;
   #reactivateAt = 0;
 
@@ -36,20 +35,18 @@ class Agent<T extends Individual> {
   }
 
   public get trading(): boolean {
-    return this.#trading;
+    return this.walker.frozen;
   }
 
   public isAvailable(now: number): boolean {
-    return !this.#trading && now >= this.#lockUntil;
+    return !this.trading && now >= this.#lockUntil;
   }
 
   public freeze(): void {
-    this.#trading = true;
     this.walker.frozen = true;
   }
 
   public release(now: number): void {
-    this.#trading = false;
     this.walker.frozen = false;
     this.#lockUntil = now + ENCOUNTER_LOCK_MS;
   }
@@ -65,7 +62,6 @@ class Agent<T extends Individual> {
   }
 
   public endTrade(): void {
-    this.#trading = false;
     this.walker.frozen = false;
   }
 }
@@ -173,7 +169,7 @@ export class SimulationController {
 
     this.#stepWalkers(simDt);
     this.#market.tick(this.#simNow, this.#calculateEquilibriumPrice());
-    this.#processReactivations();
+    this.#reactivateAgents();
     this.#resolveTrades();
     this.#detectEncounters();
     this.#updateAnalytics();
@@ -189,7 +185,7 @@ export class SimulationController {
     for (const agent of this.#producers) agent.walker.step(simDt, width, height);
   }
 
-  #processReactivations(): void {
+  #reactivateAgents(): void {
     for (const agent of this.#consumers) {
       if (agent.consumeDueReactivation(this.#simNow)) {
         this.#market.activateConsumer(agent.individual);

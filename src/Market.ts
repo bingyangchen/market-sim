@@ -60,8 +60,12 @@ export class Market {
   public tick(now: number, equilibriumPrice: number | null): void {
     this.#now = now;
     if (equilibriumPrice !== null) this.#equilibriumPrice = equilibriumPrice;
-    for (const consumer of this.#consumers) consumer.updateOffer(now);
-    for (const producer of this.#producers) producer.updateOffer(now);
+    for (const consumer of this.#consumers) {
+      consumer.updateOffer(now, this.#equilibriumPrice);
+    }
+    for (const producer of this.#producers) {
+      producer.updateOffer(now, this.#equilibriumPrice);
+    }
   }
 
   public trade(consumer: Consumer, producer: Producer): TradeOutcome {

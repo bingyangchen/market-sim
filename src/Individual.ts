@@ -1,6 +1,6 @@
 import { MathUtils } from "./MathUtils";
 
-const CONCESSION_MS = 5000;
+const CONCESSION_MS = 10000;
 const OPENING_MARGIN = 0.4;
 
 export type Role = "consumer" | "producer";
@@ -24,14 +24,13 @@ export interface ProducerInfo {
 export type NodeInfo = ConsumerInfo | ProducerInfo;
 
 export abstract class Individual {
+  public active = true;
+  protected offer = 0;
+  #roundStart = 0;
+
   public readonly id: number;
   protected averageProducerCost: number;
-  public active = true;
   protected abstract readonly role: Role;
-
-  #roundStart = 0;
-  #initailOffer = 0;
-  #offer = 0;
 
   public constructor(id: number, averageProducerCost: number) {
     this.id = id;
@@ -41,8 +40,7 @@ export abstract class Individual {
   public enterMarket(now: number, marketPrice: number): void {
     this.active = true;
     this.#roundStart = now;
-    this.#initailOffer = this.determineInitialOffer(marketPrice);
-    this.#offer = this.#initailOffer;
+    this.offer = this.determineInitialOffer(marketPrice);
   }
 
   public leaveMarket(): void {
@@ -51,15 +49,11 @@ export abstract class Individual {
 
   protected abstract determineInitialOffer(marketPrice: number): number;
 
-  public updateOffer(now: number): void {
-    if (!this.active) return;
-    const progress = MathUtils.clamp((now - this.#roundStart) / CONCESSION_MS, 0, 1);
-    this.#offer = this.#initailOffer + (this.limit - this.#initailOffer) * progress;
+  protected getConcessionProgress(now: number): number {
+    return MathUtils.clamp((now - this.#roundStart) / CONCESSION_MS, 0, 1);
   }
 
-  protected get offer(): number {
-    return this.#offer;
-  }
+  public abstract updateOffer(now: number, marketPrice: number): void;
 
   protected abstract get limit(): number;
 
@@ -88,7 +82,17 @@ export class Consumer extends Individual {
   }
 
   protected determineInitialOffer(marketPrice: number): number {
-    return MathUtils.clamp(marketPrice * (1 - OPENING_MARGIN), 1, this.#maxPayable);
+    return marketPrice * (1 - OPENING_MARGIN);
+  }
+
+  public updateOffer(now: number, marketPrice: number): void {
+    if (!this.active) return;
+    if (marketPrice >= this.#maxPayable) {
+      this.offer = this.#maxPayable;
+      return;
+    }
+    const progress = this.getConcessionProgress(now);
+    this.offer = marketPrice + (this.#maxPayable - marketPrice) * progress;
   }
 
   public get bidPrice(): number {
@@ -124,11 +128,17 @@ export class Producer extends Individual {
   }
 
   protected determineInitialOffer(marketPrice: number): number {
-    return MathUtils.clamp(
-      marketPrice * (1 + OPENING_MARGIN),
-      this.#minSellable,
-      this.averageProducerCost * 2,
-    );
+    return marketPrice * (1 + OPENING_MARGIN);
+  }
+
+  public updateOffer(now: number, marketPrice: number): void {
+    if (!this.active) return;
+    if (marketPrice <= this.#minSellable) {
+      this.offer = this.#minSellable;
+      return;
+    }
+    const progress = this.getConcessionProgress(now);
+    this.offer = marketPrice + (this.#minSellable - marketPrice) * progress;
   }
 
   public get askPrice(): number {

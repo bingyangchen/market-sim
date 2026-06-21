@@ -13,7 +13,7 @@ import { Walker } from "./Walker";
 
 const AVERAGE_PRODUCER_COST = 100;
 const MAX_FRAME_MS = 50;
-const TRADE_PAUSE_MS = 600;
+const TRADE_FREEZE_MS = 600;
 const DEAL_FAIL_COOLDOWN_MS = 1000;
 const DEAL_COOLDOWN_MS = 4000;
 const WINDOW_MS = 5000;
@@ -46,8 +46,11 @@ class Agent<T extends Individual> {
     this.walker.frozen = true;
   }
 
-  public unfreeze(now: number): void {
-    this.endTrade();
+  public unfreeze(): void {
+    this.walker.frozen = false;
+  }
+
+  public scheduleUnlock(now: number): void {
     this.#unlockAt = now + DEAL_FAIL_COOLDOWN_MS;
   }
 
@@ -60,16 +63,12 @@ class Agent<T extends Individual> {
     this.#reactivateAt = 0;
     return true;
   }
-
-  public endTrade(): void {
-    this.walker.frozen = false;
-  }
 }
 
 interface ActiveTrade {
   consumer: Agent<Consumer>;
   producer: Agent<Producer>;
-  resolveAt: number;
+  unfreezeAt: number;
 }
 
 interface DealRecord {
@@ -201,7 +200,7 @@ export class SimulationController {
   #resolveTrades(): void {
     let kept = 0;
     for (const trade of this.#trades) {
-      if (this.#simNow < trade.resolveAt) {
+      if (this.#simNow < trade.unfreezeAt) {
         this.#trades[kept++] = trade;
         continue;
       }
@@ -210,8 +209,8 @@ export class SimulationController {
         consumer.individual,
         producer.individual,
       );
-      consumer.unfreeze(this.#simNow);
-      producer.unfreeze(this.#simNow);
+      consumer.unfreeze();
+      producer.unfreeze();
       if (outcome.dealt) {
         consumer.scheduleReactivation(this.#simNow);
         producer.scheduleReactivation(this.#simNow);
@@ -221,6 +220,9 @@ export class SimulationController {
           producerSurplus: outcome.producerSurplus,
         });
         this.#binPrices.push(outcome.price);
+      } else {
+        consumer.scheduleUnlock(this.#simNow);
+        producer.scheduleUnlock(this.#simNow);
       }
     }
     this.#trades.length = kept;
@@ -242,7 +244,7 @@ export class SimulationController {
         this.#trades.push({
           consumer,
           producer,
-          resolveAt: this.#simNow + TRADE_PAUSE_MS,
+          unfreezeAt: this.#simNow + TRADE_FREEZE_MS,
         });
         break;
       }
@@ -340,8 +342,8 @@ export class SimulationController {
         this.#trades[kept++] = trade;
         continue;
       }
-      if (consumerStays) trade.consumer.endTrade();
-      if (producerStays) trade.producer.endTrade();
+      if (consumerStays) trade.consumer.unfreeze();
+      if (producerStays) trade.producer.unfreeze();
     }
     this.#trades.length = kept;
   }

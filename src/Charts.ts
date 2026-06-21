@@ -48,11 +48,11 @@ const INK_SOFT = "#9aa6b2";
 const HAIRLINE = "#edf0f4";
 const AXIS_LINE = "#cbd3dc";
 const CONSUMER = "#4c8bf5";
-const SUPPLIER = "#de5246";
+const PRODUCER = "#de5246";
 const PRICE = "#7b68ee";
 
 echarts.registerTheme("marketsim", {
-  color: [CONSUMER, SUPPLIER, PRICE],
+  color: [CONSUMER, PRODUCER, PRICE],
   backgroundColor: "transparent",
   textStyle: { fontFamily: FONT },
   title: { textStyle: { color: INK, fontSize: 13, fontWeight: 600 } },
@@ -100,7 +100,7 @@ function vGradient(top: string, bottom: string) {
 
 const EQ_AREA_FILL = vGradient("rgba(123,104,238,0.20)", "rgba(123,104,238,0.01)");
 const CONSUMER_BAR_FILL = vGradient("rgba(76,139,245,1)", "rgba(76,139,245,0.5)");
-const SUPPLIER_BAR_FILL = vGradient("rgba(222,82,70,1)", "rgba(222,82,70,0.5)");
+const PRODUCER_BAR_FILL = vGradient("rgba(222,82,70,1)", "rgba(222,82,70,0.5)");
 
 abstract class Chart {
   readonly #element: HTMLElement;
@@ -274,9 +274,9 @@ export class SupplyDemandCurve extends Chart {
       },
       series: [
         SupplyDemandCurve.#buildCurveLine("Bid", [], CONSUMER, false),
-        SupplyDemandCurve.#buildCurveLine("Ask", [], SUPPLIER, false),
+        SupplyDemandCurve.#buildCurveLine("Ask", [], PRODUCER, false),
         SupplyDemandCurve.#buildCurveLine("Max payable", [], CONSUMER, true),
-        SupplyDemandCurve.#buildCurveLine("Min sellable", [], SUPPLIER, true),
+        SupplyDemandCurve.#buildCurveLine("Min sellable", [], PRODUCER, true),
       ],
     };
   }
@@ -316,7 +316,7 @@ export class SurplusBarChart extends Chart {
             },
             {
               value: Math.round(producerSurplus),
-              itemStyle: { color: SUPPLIER_BAR_FILL },
+              itemStyle: { color: PRODUCER_BAR_FILL },
             },
           ],
         },

@@ -62,7 +62,7 @@ export class Consumer extends Individual {
   }
 }
 
-export class Supplier extends Individual {
+export class Producer extends Individual {
   readonly #minSellable: number;
 
   public constructor(id: number, minSellable: number) {

@@ -1,10 +1,10 @@
-import { Consumer, Supplier } from "./Individual";
+import { Consumer, Producer } from "./Individual";
 import { MathUtils } from "./MathUtils";
 
 const OPENING_MARGIN = 0.4;
 const MIN_PRICE = 1;
 
-export type Role = "consumer" | "supplier";
+export type Role = "consumer" | "producer";
 
 export interface ConsumerInfo {
   role: "consumer";
@@ -14,15 +14,15 @@ export interface ConsumerInfo {
   active: boolean;
 }
 
-export interface SupplierInfo {
-  role: "supplier";
+export interface ProducerInfo {
+  role: "producer";
   id: number;
   minSellable: number;
   askPrice: number;
   active: boolean;
 }
 
-export type NodeInfo = ConsumerInfo | SupplierInfo;
+export type NodeInfo = ConsumerInfo | ProducerInfo;
 
 export interface CurvePoint {
   quantity: number;
@@ -49,7 +49,7 @@ const NO_DEAL: TradeOutcome = {
 export class Market {
   readonly #equilibrium: number;
   #consumers: Consumer[];
-  #suppliers: Supplier[];
+  #producer: Producer[];
   #now = 0;
   #referencePrice: number;
 
@@ -57,22 +57,22 @@ export class Market {
     this.#equilibrium = initialEquilibrium;
     this.#referencePrice = initialEquilibrium;
     this.#consumers = [];
-    this.#suppliers = [];
+    this.#producer = [];
   }
 
-  public setPopulation(consumerCount: number, supplierCount: number): void {
+  public setPopulation(consumerCount: number, producerCount: number): void {
     while (this.#consumers.length < consumerCount) {
       const consumer = new Consumer(this.#consumers.length, this.#generatePrice());
       this.#enterConsumer(consumer);
       this.#consumers.push(consumer);
     }
     this.#consumers.length = consumerCount;
-    while (this.#suppliers.length < supplierCount) {
-      const supplier = new Supplier(this.#suppliers.length, this.#generatePrice());
-      this.#enterSupplier(supplier);
-      this.#suppliers.push(supplier);
+    while (this.#producer.length < producerCount) {
+      const producer = new Producer(this.#producer.length, this.#generatePrice());
+      this.#enterProducer(producer);
+      this.#producer.push(producer);
     }
-    this.#suppliers.length = supplierCount;
+    this.#producer.length = producerCount;
   }
 
   public tick(now: number, referencePrice: number): void {
@@ -81,8 +81,8 @@ export class Market {
     for (const consumer of this.#consumers) {
       if (consumer.active) consumer.updateOffer(now);
     }
-    for (const supplier of this.#suppliers) {
-      if (supplier.active) supplier.updateOffer(now);
+    for (const producer of this.#producer) {
+      if (producer.active) producer.updateOffer(now);
     }
   }
 
@@ -90,26 +90,26 @@ export class Market {
     return id >= 0 && id < this.#consumers.length && this.#consumers[id].active;
   }
 
-  public isSupplierActive(id: number): boolean {
-    return id >= 0 && id < this.#suppliers.length && this.#suppliers[id].active;
+  public isProducerActive(id: number): boolean {
+    return id >= 0 && id < this.#producer.length && this.#producer[id].active;
   }
 
-  public attemptTrade(consumerId: number, supplierId: number): TradeOutcome {
+  public attemptTrade(consumerId: number, producerId: number): TradeOutcome {
     const consumer = this.#consumers[consumerId];
-    const supplier = this.#suppliers[supplierId];
-    if (consumer === undefined || supplier === undefined) return NO_DEAL;
+    const producer = this.#producer[producerId];
+    if (consumer === undefined || producer === undefined) return NO_DEAL;
 
-    if (consumer.bidPrice < supplier.askPrice) return NO_DEAL;
+    if (consumer.bidPrice < producer.askPrice) return NO_DEAL;
 
-    const price = (consumer.bidPrice + supplier.askPrice) / 2;
+    const price = (consumer.bidPrice + producer.askPrice) / 2;
     const outcome: TradeOutcome = {
       dealt: true,
       price,
       consumerSurplus: consumer.maxPayable - price,
-      producerSurplus: price - supplier.minSellable,
+      producerSurplus: price - producer.minSellable,
     };
     consumer.leaveMarket();
-    supplier.leaveMarket();
+    producer.leaveMarket();
     return outcome;
   }
 
@@ -118,9 +118,9 @@ export class Market {
     if (consumer !== undefined) this.#enterConsumer(consumer);
   }
 
-  public replenishSupplier(id: number): void {
-    const supplier = this.#suppliers[id];
-    if (supplier !== undefined) this.#enterSupplier(supplier);
+  public replenishProducer(id: number): void {
+    const producer = this.#producer[id];
+    if (producer !== undefined) this.#enterProducer(producer);
   }
 
   public describe(role: Role, id: number): NodeInfo | null {
@@ -135,24 +135,24 @@ export class Market {
         active: consumer.active,
       };
     }
-    const supplier = this.#suppliers[id];
-    if (supplier === undefined) return null;
+    const producer = this.#producer[id];
+    if (producer === undefined) return null;
     return {
       role,
       id,
-      minSellable: supplier.minSellable,
-      askPrice: supplier.askPrice,
-      active: supplier.active,
+      minSellable: producer.minSellable,
+      askPrice: producer.askPrice,
+      active: producer.active,
     };
   }
 
   public curveData(): CurvePoint[] {
     const activeConsumers = this.#consumers.filter((c) => c.active);
-    const activeSuppliers = this.#suppliers.filter((s) => s.active);
+    const activeProducers = this.#producer.filter((s) => s.active);
     const bids = activeConsumers.map((c) => c.bidPrice).sort((a, b) => b - a);
-    const asks = activeSuppliers.map((s) => s.askPrice).sort((a, b) => a - b);
+    const asks = activeProducers.map((s) => s.askPrice).sort((a, b) => a - b);
     const payables = activeConsumers.map((c) => c.maxPayable).sort((a, b) => b - a);
-    const sellables = activeSuppliers.map((s) => s.minSellable).sort((a, b) => a - b);
+    const sellables = activeProducers.map((s) => s.minSellable).sort((a, b) => a - b);
     const at = (values: number[], index: number): number | null =>
       index < values.length ? values[index] : null;
     const points: CurvePoint[] = [];
@@ -178,19 +178,20 @@ export class Market {
     consumer.enterMarket(this.#now, opening);
   }
 
-  #enterSupplier(supplier: Supplier): void {
+  #enterProducer(producer: Producer): void {
     const opening = MathUtils.clamp(
       this.#referencePrice * (1 + OPENING_MARGIN),
-      supplier.minSellable,
+      producer.minSellable,
       this.#equilibrium * 2,
     );
-    supplier.enterMarket(this.#now, opening);
+    producer.enterMarket(this.#now, opening);
   }
 
   #generatePrice(): number {
-    return Math.min(
+    return MathUtils.clamp(
+      MathUtils.normalSample(this.#equilibrium, this.#equilibrium / 2),
+      MIN_PRICE,
       this.#equilibrium * 2,
-      Math.max(1, MathUtils.normalSample(this.#equilibrium, this.#equilibrium / 2)),
     );
   }
 }

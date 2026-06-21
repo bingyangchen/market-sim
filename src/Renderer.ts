@@ -7,7 +7,7 @@ import {
 } from "./NodeSprites";
 
 const CONSUMER_COLOR = "#4C8BF5";
-const SUPPLIER_COLOR = "#DE5246";
+const PRODUCER_COLOR = "#DE5246";
 const HIT_SLOP = 1.1;
 const BREATH_BASE = 1.16;
 const BREATH_AMP = 0.12;
@@ -33,11 +33,11 @@ export class CanvasRenderer {
   #width = 0;
   #height = 0;
   #consumerSprite: NodeSprite;
-  #supplierSprite: NodeSprite;
+  #producerSprite: NodeSprite;
   #shadowSprite: NodeSprite;
   #hovered: HoverTarget | null = null;
   #consumers: readonly AgentView[] = [];
-  #suppliers: readonly AgentView[] = [];
+  #producers: readonly AgentView[] = [];
 
   public constructor(canvas: HTMLCanvasElement) {
     const context = canvas.getContext("2d");
@@ -45,7 +45,7 @@ export class CanvasRenderer {
     this.#canvas = canvas;
     this.#context = context;
     this.#consumerSprite = makeBallSprite(CONSUMER_COLOR);
-    this.#supplierSprite = makeBallSprite(SUPPLIER_COLOR);
+    this.#producerSprite = makeBallSprite(PRODUCER_COLOR);
     this.#shadowSprite = makeShadowSprite();
     this.resize();
     window.addEventListener("resize", () => this.resize());
@@ -68,9 +68,13 @@ export class CanvasRenderer {
     this.#context.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  public draw(consumers: readonly AgentView[], suppliers: readonly AgentView[], now: number): void {
+  public draw(
+    consumers: readonly AgentView[],
+    producers: readonly AgentView[],
+    now: number,
+  ): void {
     this.#consumers = consumers;
-    this.#suppliers = suppliers;
+    this.#producers = producers;
     this.#paint(now);
   }
 
@@ -89,18 +93,18 @@ export class CanvasRenderer {
   public hitTest(px: number, py: number): HoverTarget | null {
     const consumerId = this.#nearestWithin(this.#consumers, px, py);
     if (consumerId !== -1) return { role: "consumer", id: consumerId };
-    const supplierId = this.#nearestWithin(this.#suppliers, px, py);
-    if (supplierId !== -1) return { role: "supplier", id: supplierId };
+    const producerId = this.#nearestWithin(this.#producers, px, py);
+    if (producerId !== -1) return { role: "producer", id: producerId };
     return null;
   }
 
   #paint(now: number): void {
     this.#context.clearRect(0, 0, this.#width, this.#height);
-    this.#drawShadows(this.#suppliers);
+    this.#drawShadows(this.#producers);
     this.#drawShadows(this.#consumers);
-    this.#drawBalls(this.#supplierSprite, this.#suppliers, "supplier");
+    this.#drawBalls(this.#producerSprite, this.#producers, "producer");
     this.#drawBalls(this.#consumerSprite, this.#consumers, "consumer");
-    this.#drawRings(now, SUPPLIER_COLOR, this.#suppliers);
+    this.#drawRings(now, PRODUCER_COLOR, this.#producers);
     this.#drawRings(now, CONSUMER_COLOR, this.#consumers);
     this.#drawHovered(now);
   }
@@ -143,9 +147,9 @@ export class CanvasRenderer {
   #drawHovered(now: number): void {
     if (this.#hovered === null) return;
     const { role, id } = this.#hovered;
-    const views = role === "consumer" ? this.#consumers : this.#suppliers;
+    const views = role === "consumer" ? this.#consumers : this.#producers;
     if (id < 0 || id >= views.length) return;
-    const sprite = role === "consumer" ? this.#consumerSprite : this.#supplierSprite;
+    const sprite = role === "consumer" ? this.#consumerSprite : this.#producerSprite;
     const scale =
       BREATH_BASE + BREATH_AMP * Math.sin((now / BREATH_PERIOD_MS) * Math.PI * 2);
     const view = views[id];

@@ -31,7 +31,7 @@ interface AgentRuntime {
 
 interface ActiveTrade {
   consumerId: number;
-  supplierId: number;
+  producerId: number;
   resolveAt: number;
 }
 
@@ -58,7 +58,7 @@ export class SimulationController {
   readonly #surplusChart: SurplusBarChart;
 
   readonly #consumers: AgentRuntime[] = [];
-  readonly #suppliers: AgentRuntime[] = [];
+  readonly #producers: AgentRuntime[] = [];
   readonly #trades: ActiveTrade[] = [];
   readonly #deals: DealRecord[] = [];
   readonly #binPrices: number[] = [];
@@ -82,17 +82,17 @@ export class SimulationController {
       elements.equilibriumChart,
       INITIAL_EQUILIBRIUM,
     );
-    this.#curveChart = new SupplyDemandCurve(elements.curveChart, INITIAL_EQUILIBRIUM);
+    this.#curveChart = new SupplyDemandCurve(elements.curveChart);
     this.#surplusChart = new SurplusBarChart(elements.surplusChart);
     this.#canvas.addEventListener("pointermove", this.#onPointerMove);
     this.#canvas.addEventListener("pointerleave", this.#onPointerLeave);
   }
 
-  public setPopulation(consumerCount: number, supplierCount: number): void {
-    this.#market.setPopulation(consumerCount, supplierCount);
+  public setPopulation(consumerCount: number, producerCount: number): void {
+    this.#market.setPopulation(consumerCount, producerCount);
     this.#trades.length = 0;
     this.#resizeRuntime(this.#consumers, consumerCount);
-    this.#resizeRuntime(this.#suppliers, supplierCount);
+    this.#resizeRuntime(this.#producers, producerCount);
   }
 
   public setSpeed(multiplier: number): void {
@@ -148,7 +148,7 @@ export class SimulationController {
     const width = this.#renderer.width;
     const height = this.#renderer.height;
     for (const runtime of this.#consumers) runtime.walker.step(simDt, width, height);
-    for (const runtime of this.#suppliers) runtime.walker.step(simDt, width, height);
+    for (const runtime of this.#producers) runtime.walker.step(simDt, width, height);
   }
 
   #processReactivations(): void {
@@ -159,10 +159,10 @@ export class SimulationController {
         runtime.reactivateAt = 0;
       }
     }
-    for (let id = 0; id < this.#suppliers.length; id++) {
-      const runtime = this.#suppliers[id];
+    for (let id = 0; id < this.#producers.length; id++) {
+      const runtime = this.#producers[id];
       if (runtime.reactivateAt !== 0 && this.#simNow >= runtime.reactivateAt) {
-        this.#market.replenishSupplier(id);
+        this.#market.replenishProducer(id);
         runtime.reactivateAt = 0;
       }
     }
@@ -176,15 +176,15 @@ export class SimulationController {
         continue;
       }
       const consumer = this.#consumers[trade.consumerId];
-      const supplier = this.#suppliers[trade.supplierId];
-      if (consumer === undefined || supplier === undefined) continue;
+      const producer = this.#producers[trade.producerId];
+      if (consumer === undefined || producer === undefined) continue;
 
-      const outcome = this.#market.attemptTrade(trade.consumerId, trade.supplierId);
+      const outcome = this.#market.attemptTrade(trade.consumerId, trade.producerId);
       this.#release(consumer);
-      this.#release(supplier);
+      this.#release(producer);
       if (outcome.dealt) {
         consumer.reactivateAt = this.#simNow + COOLDOWN_MS;
-        supplier.reactivateAt = this.#simNow + COOLDOWN_MS;
+        producer.reactivateAt = this.#simNow + COOLDOWN_MS;
         this.#deals.push({
           t: this.#simNow,
           consumerSurplus: outcome.consumerSurplus,
@@ -209,17 +209,17 @@ export class SimulationController {
       if (!this.#available(consumer) || !this.#market.isConsumerActive(cid)) continue;
       const cx = consumer.walker.x;
       const cy = consumer.walker.y;
-      for (let sid = 0; sid < this.#suppliers.length; sid++) {
-        const supplier = this.#suppliers[sid];
-        if (!this.#available(supplier) || !this.#market.isSupplierActive(sid)) continue;
-        const dx = cx - supplier.walker.x;
-        const dy = cy - supplier.walker.y;
+      for (let sid = 0; sid < this.#producers.length; sid++) {
+        const producer = this.#producers[sid];
+        if (!this.#available(producer) || !this.#market.isProducerActive(sid)) continue;
+        const dx = cx - producer.walker.x;
+        const dy = cy - producer.walker.y;
         if (dx * dx + dy * dy > radiusSq) continue;
         this.#freeze(consumer);
-        this.#freeze(supplier);
+        this.#freeze(producer);
         this.#trades.push({
           consumerId: cid,
-          supplierId: sid,
+          producerId: sid,
           resolveAt: this.#simNow + TRADE_PAUSE_MS,
         });
         break;
@@ -283,7 +283,7 @@ export class SimulationController {
   #render(now: number): void {
     this.#renderer.draw(
       this.#toViews(this.#consumers, (id) => this.#market.isConsumerActive(id)),
-      this.#toViews(this.#suppliers, (id) => this.#market.isSupplierActive(id)),
+      this.#toViews(this.#producers, (id) => this.#market.isProducerActive(id)),
       now,
     );
   }
@@ -299,7 +299,7 @@ export class SimulationController {
 
   #scatterWalkers(): void {
     for (const runtime of this.#consumers) this.#placeWalker(runtime);
-    for (const runtime of this.#suppliers) this.#placeWalker(runtime);
+    for (const runtime of this.#producers) this.#placeWalker(runtime);
   }
 
   #placeWalker(runtime: AgentRuntime): void {

@@ -1,7 +1,7 @@
 import type { NodeInfo } from "./Market";
 
 const CONSUMER_COLOR = "#4c8bf5";
-const SUPPLIER_COLOR = "#de5246";
+const PRODUCER_COLOR = "#de5246";
 const CURSOR_OFFSET = 14;
 
 export class BallTooltip {
@@ -50,7 +50,7 @@ export function formatNodeTooltip(info: NodeInfo): string {
       ["Status", info.active ? "Shopping" : "Satisfied"],
     ]);
   }
-  return buildTooltip(SUPPLIER_COLOR, `Supplier #${info.id}`, [
+  return buildTooltip(PRODUCER_COLOR, `Producer #${info.id}`, [
     ["Min sellable", info.minSellable.toFixed(1)],
     ["Ask price", info.askPrice.toFixed(1)],
     ["Status", info.active ? "Selling" : "Sold out"],

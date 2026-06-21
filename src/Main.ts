@@ -27,8 +27,8 @@ const runPauseButton = requireElement("run-pause-btn", HTMLButtonElement);
 const clearButton = requireElement("clear-btn", HTMLButtonElement);
 const consumerCountInput = requireElement("number-of-consumer", HTMLInputElement);
 const consumerCountText = requireElement("consumer-num-text", HTMLSpanElement);
-const supplierCountInput = requireElement("number-of-supplier", HTMLInputElement);
-const supplierCountText = requireElement("supplier-num-text", HTMLSpanElement);
+const producerCountInput = requireElement("number-of-producer", HTMLInputElement);
+const producerCountText = requireElement("producer-num-text", HTMLSpanElement);
 const speedInput = requireElement("speed", HTMLInputElement);
 const speedText = requireElement("speed-text", HTMLSpanElement);
 const allTabs = [...document.querySelectorAll<HTMLElement>(".tab")];
@@ -51,7 +51,7 @@ const controller = new SimulationController({
 function pushPopulation(): void {
   controller.setPopulation(
     parseInt(consumerCountInput.value),
-    parseInt(supplierCountInput.value),
+    parseInt(producerCountInput.value),
   );
 }
 
@@ -124,10 +124,10 @@ function initAllUserInputs(): void {
   consumerCountInput.step = "1";
   consumerCountInput.value = "100";
 
-  supplierCountInput.min = "1";
-  supplierCountInput.max = "300";
-  supplierCountInput.step = "1";
-  supplierCountInput.value = "100";
+  producerCountInput.min = "1";
+  producerCountInput.max = "300";
+  producerCountInput.step = "1";
+  producerCountInput.value = "100";
 
   speedInput.min = String((REFERENCE_PAUSE_TIME / MAX_PAUSE_TIME) * SPEED_SCALE);
   speedInput.max = String((REFERENCE_PAUSE_TIME / MIN_PAUSE_TIME) * SPEED_SCALE);
@@ -206,7 +206,7 @@ function smoothBindSlider(
 function addAllEventListeners(): void {
   for (const tab of allTabs) tab.addEventListener("click", highlightTab);
   smoothBindSlider(consumerCountInput, consumerCountText, pushPopulation);
-  smoothBindSlider(supplierCountInput, supplierCountText, pushPopulation);
+  smoothBindSlider(producerCountInput, producerCountText, pushPopulation);
   smoothBindSlider(speedInput, speedText, commitSpeed, formatSpeed);
   runPauseButton.addEventListener("click", handleRunPauseClick);
   clearButton.addEventListener("click", handleClear);
@@ -215,7 +215,7 @@ function addAllEventListeners(): void {
 
 initAllUserInputs();
 syncSlider(consumerCountInput, consumerCountText);
-syncSlider(supplierCountInput, supplierCountText);
+syncSlider(producerCountInput, producerCountText);
 applySpeed();
 pushPopulation();
 addAllEventListeners();

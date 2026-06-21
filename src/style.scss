@@ -12,7 +12,7 @@ $muted: #97a2af;
 $hairline: #eceff3;
 $track: #e7ebf0;
 $consumer: #4c8bf5;
-$supplier: #de5246;
+$producer: #de5246;
 $neutral: #6b7686;
 $surface: #ffffff;
 
@@ -120,8 +120,8 @@ body {
     color: $consumer;
   }
 
-  &--supplier {
-    color: $supplier;
+  &--producer {
+    color: $producer;
   }
 
   &--neutral {
@@ -142,8 +142,8 @@ body {
     --accent: #{$consumer};
   }
 
-  &--supplier {
-    --accent: #{$supplier};
+  &--producer {
+    --accent: #{$producer};
   }
 
   &--neutral {

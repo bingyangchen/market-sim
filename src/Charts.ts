@@ -159,11 +159,11 @@ abstract class Chart {
 }
 
 export class EquilibriumHistoryLineChart extends Chart {
-  readonly #equilibrium: number;
+  readonly #averageCost: number;
 
-  public constructor(element: HTMLElement, equilibrium: number) {
+  public constructor(element: HTMLElement, avarageCost: number) {
     super(element);
-    this.#equilibrium = equilibrium;
+    this.#averageCost = avarageCost;
   }
 
   public render(data: (number | null)[][]): void {
@@ -203,10 +203,10 @@ export class EquilibriumHistoryLineChart extends Chart {
           markLine: {
             silent: true,
             symbol: "none",
-            data: [{ yAxis: this.#equilibrium }],
+            data: [{ yAxis: this.#averageCost }],
             lineStyle: { color: AXIS_LINE, width: 1.2, type: "dashed" },
             label: {
-              formatter: `Eq ${this.#equilibrium}`,
+              formatter: `Avg. Cost: ${this.#averageCost}`,
               position: "insideEndTop",
               color: INK_SOFT,
               fontSize: 10,
@@ -219,11 +219,8 @@ export class EquilibriumHistoryLineChart extends Chart {
 }
 
 export class SupplyDemandCurve extends Chart {
-  readonly #equilibrium: number;
-
-  public constructor(element: HTMLElement, equilibrium: number) {
+  public constructor(element: HTMLElement) {
     super(element);
-    this.#equilibrium = equilibrium;
   }
 
   public render(curveData: CurvePoint[]): void {
@@ -274,7 +271,6 @@ export class SupplyDemandCurve extends Chart {
         nameGap: 6,
         nameTextStyle: { color: INK_SOFT, fontSize: 11 },
         min: 0,
-        max: this.#equilibrium * 2,
       },
       series: [
         SupplyDemandCurve.#buildCurveLine("Bid", [], CONSUMER, false),

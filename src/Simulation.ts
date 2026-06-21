@@ -260,8 +260,7 @@ export class SimulationController {
     while (this.#simNow >= this.#nextEqBinAt) {
       const price =
         this.#binPrices.length > 0 ? MathUtils.median(this.#binPrices) : null;
-      const center = this.#nextEqBinAt - WINDOW_MS / 2;
-      this.#equilibriumHistory.push([Math.round(center / 100) / 10, price]);
+      this.#equilibriumHistory.push([Math.round(this.#nextEqBinAt / 100) / 10, price]);
       if (this.#equilibriumHistory.length > EQ_HISTORY_MAX) {
         this.#equilibriumHistory.shift();
       }

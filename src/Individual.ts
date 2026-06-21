@@ -40,14 +40,12 @@ export abstract class Individual {
   public enterMarket(now: number, marketPrice: number): void {
     this.active = true;
     this.#roundStart = now;
-    this.offer = this.determineInitialOffer(marketPrice);
+    this.updateOffer(now, marketPrice);
   }
 
   public leaveMarket(): void {
     this.active = false;
   }
-
-  protected abstract determineInitialOffer(marketPrice: number): number;
 
   protected getConcessionProgress(now: number): number {
     return MathUtils.clamp((now - this.#roundStart) / CONCESSION_MS, 0, 1);
@@ -81,10 +79,6 @@ export class Consumer extends Individual {
     return this.#maxPayable;
   }
 
-  protected determineInitialOffer(marketPrice: number): number {
-    return marketPrice * (1 - OPENING_MARGIN);
-  }
-
   public updateOffer(now: number, marketPrice: number): void {
     if (!this.active) return;
     if (marketPrice >= this.#maxPayable) {
@@ -92,7 +86,9 @@ export class Consumer extends Individual {
       return;
     }
     const progress = this.getConcessionProgress(now);
-    this.offer = marketPrice + (this.#maxPayable - marketPrice) * progress;
+    this.offer =
+      marketPrice * (1 - OPENING_MARGIN * (1 - progress)) +
+      (this.#maxPayable - marketPrice) * progress;
   }
 
   public get bidPrice(): number {
@@ -127,10 +123,6 @@ export class Producer extends Individual {
     return this.#minSellable;
   }
 
-  protected determineInitialOffer(marketPrice: number): number {
-    return marketPrice * (1 + OPENING_MARGIN);
-  }
-
   public updateOffer(now: number, marketPrice: number): void {
     if (!this.active) return;
     if (marketPrice <= this.#minSellable) {
@@ -138,7 +130,9 @@ export class Producer extends Individual {
       return;
     }
     const progress = this.getConcessionProgress(now);
-    this.offer = marketPrice + (this.#minSellable - marketPrice) * progress;
+    this.offer =
+      marketPrice * (1 + OPENING_MARGIN * (1 - progress)) +
+      (this.#minSellable - marketPrice) * progress;
   }
 
   public get askPrice(): number {

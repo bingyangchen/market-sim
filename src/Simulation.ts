@@ -14,8 +14,8 @@ import { Walker } from "./Walker";
 const AVERAGE_PRODUCER_COST = 100;
 const MAX_FRAME_MS = 50;
 const TRADE_PAUSE_MS = 600;
-const ENCOUNTER_LOCK_MS = 900;
-const COOLDOWN_MS = 4000;
+const DEAL_FAIL_COOLDOWN_MS = 1000;
+const DEAL_COOLDOWN_MS = 4000;
 const WINDOW_MS = 5000;
 const CHART_REFRESH_MS = 200;
 const ENCOUNTER_RADIUS = NODE_SIZE * 1.3;
@@ -26,7 +26,7 @@ type EquilibriumPoint = [seconds: number, price: number | null];
 class Agent<T extends Individual> {
   public readonly individual: T;
   public readonly walker: Walker;
-  #lockUntil = 0;
+  #unlockAt = 0;
   #reactivateAt = 0;
 
   public constructor(individual: T, walker: Walker) {
@@ -34,28 +34,28 @@ class Agent<T extends Individual> {
     this.walker = walker;
   }
 
-  public get trading(): boolean {
+  public get isTrading(): boolean {
     return this.walker.frozen;
   }
 
   public isAvailable(now: number): boolean {
-    return !this.trading && now >= this.#lockUntil;
+    return !this.isTrading && now >= this.#unlockAt;
   }
 
   public freeze(): void {
     this.walker.frozen = true;
   }
 
-  public release(now: number): void {
-    this.walker.frozen = false;
-    this.#lockUntil = now + ENCOUNTER_LOCK_MS;
+  public unfreeze(now: number): void {
+    this.endTrade();
+    this.#unlockAt = now + DEAL_FAIL_COOLDOWN_MS;
   }
 
   public scheduleReactivation(now: number): void {
-    this.#reactivateAt = now + COOLDOWN_MS;
+    this.#reactivateAt = now + DEAL_COOLDOWN_MS;
   }
 
-  public consumeDueReactivation(now: number): boolean {
+  public reactivateIfNeeded(now: number): boolean {
     if (this.#reactivateAt === 0 || now < this.#reactivateAt) return false;
     this.#reactivateAt = 0;
     return true;
@@ -187,12 +187,12 @@ export class SimulationController {
 
   #reactivateAgents(): void {
     for (const agent of this.#consumers) {
-      if (agent.consumeDueReactivation(this.#simNow)) {
+      if (agent.reactivateIfNeeded(this.#simNow)) {
         this.#market.activateConsumer(agent.individual);
       }
     }
     for (const agent of this.#producers) {
-      if (agent.consumeDueReactivation(this.#simNow)) {
+      if (agent.reactivateIfNeeded(this.#simNow)) {
         this.#market.activateProducer(agent.individual);
       }
     }
@@ -210,8 +210,8 @@ export class SimulationController {
         consumer.individual,
         producer.individual,
       );
-      consumer.release(this.#simNow);
-      producer.release(this.#simNow);
+      consumer.unfreeze(this.#simNow);
+      producer.unfreeze(this.#simNow);
       if (outcome.dealt) {
         consumer.scheduleReactivation(this.#simNow);
         producer.scheduleReactivation(this.#simNow);
@@ -307,7 +307,7 @@ export class SimulationController {
       x: agent.walker.x,
       y: agent.walker.y,
       active: agent.individual.active,
-      trading: agent.trading,
+      trading: agent.isTrading,
     }));
   }
 

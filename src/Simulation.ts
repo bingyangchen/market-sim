@@ -91,7 +91,7 @@ export class SimulationController {
     this.#resizeRuntime(this.#producers, producerCount);
   }
 
-  public setSpeed(multiplier: number): void {
+  public set speed(multiplier: number) {
     this.#timeScale = multiplier > 0 ? multiplier : 1;
   }
 

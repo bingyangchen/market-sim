@@ -59,8 +59,7 @@ function pushPopulation(): void {
 }
 
 function commitSpeed(sliderValue: number): void {
-  const safe = sliderValue > 0 ? sliderValue : SPEED_SCALE;
-  controller.setSpeed(safe / SPEED_SCALE);
+  controller.speed = sliderValue / SPEED_SCALE;
 }
 
 function formatSpeed(sliderValue: number): string {

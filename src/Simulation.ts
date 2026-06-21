@@ -23,7 +23,7 @@ const EQUILIBRIUM_HISTORY_MAX = 600;
 
 type EquilibriumPoint = [seconds: number, price: number | null];
 
-class AgentRuntime<T extends Individual> {
+class Agent<T extends Individual> {
   public readonly individual: T;
   public readonly walker: Walker;
   #trading = false;
@@ -78,8 +78,8 @@ class AgentRuntime<T extends Individual> {
 }
 
 interface ActiveTrade {
-  consumer: AgentRuntime<Consumer>;
-  producer: AgentRuntime<Producer>;
+  consumer: Agent<Consumer>;
+  producer: Agent<Producer>;
   resolveAt: number;
 }
 
@@ -97,8 +97,8 @@ export class SimulationController {
   readonly #curveChart: SupplyDemandCurve;
   readonly #surplusChart: SurplusBarChart;
 
-  readonly #consumers: AgentRuntime<Consumer>[] = [];
-  readonly #producers: AgentRuntime<Producer>[] = [];
+  readonly #consumers: Agent<Consumer>[] = [];
+  readonly #producers: Agent<Producer>[] = [];
   readonly #trades: ActiveTrade[] = [];
   readonly #deals: DealRecord[] = [];
   readonly #binPrices: number[] = [];
@@ -136,8 +136,8 @@ export class SimulationController {
       producerCount,
     );
     this.#pruneTrades(consumers, producers);
-    this.#syncRuntime(this.#consumers, consumers);
-    this.#syncRuntime(this.#producers, producers);
+    this.#syncAgents(this.#consumers, consumers);
+    this.#syncAgents(this.#producers, producers);
   }
 
   public set speed(multiplier: number) {
@@ -192,19 +192,19 @@ export class SimulationController {
   #stepWalkers(simDt: number): void {
     const width = this.#renderer.width;
     const height = this.#renderer.height;
-    for (const runtime of this.#consumers) runtime.walker.step(simDt, width, height);
-    for (const runtime of this.#producers) runtime.walker.step(simDt, width, height);
+    for (const agent of this.#consumers) agent.walker.step(simDt, width, height);
+    for (const agent of this.#producers) agent.walker.step(simDt, width, height);
   }
 
   #processReactivations(): void {
-    for (const runtime of this.#consumers) {
-      if (runtime.consumeDueReactivation(this.#simNow)) {
-        this.#market.activateConsumer(runtime.individual);
+    for (const agent of this.#consumers) {
+      if (agent.consumeDueReactivation(this.#simNow)) {
+        this.#market.activateConsumer(agent.individual);
       }
     }
-    for (const runtime of this.#producers) {
-      if (runtime.consumeDueReactivation(this.#simNow)) {
-        this.#market.activateProducer(runtime.individual);
+    for (const agent of this.#producers) {
+      if (agent.consumeDueReactivation(this.#simNow)) {
+        this.#market.activateProducer(agent.individual);
       }
     }
   }
@@ -313,40 +313,36 @@ export class SimulationController {
     );
   }
 
-  #toViews(runtimes: readonly AgentRuntime<Individual>[]): AgentView[] {
-    return runtimes.map((runtime) => ({
-      x: runtime.walker.x,
-      y: runtime.walker.y,
-      active: runtime.individual.active,
-      trading: runtime.trading,
+  #toViews(agents: readonly Agent<Individual>[]): AgentView[] {
+    return agents.map((agent) => ({
+      x: agent.walker.x,
+      y: agent.walker.y,
+      active: agent.individual.active,
+      trading: agent.trading,
     }));
   }
 
   #scatterWalkers(): void {
-    for (const runtime of this.#consumers) this.#placeWalker(runtime);
-    for (const runtime of this.#producers) this.#placeWalker(runtime);
+    for (const agent of this.#consumers) this.#placeWalker(agent);
+    for (const agent of this.#producers) this.#placeWalker(agent);
   }
 
-  #placeWalker(runtime: AgentRuntime<Individual>): void {
+  #placeWalker(agent: Agent<Individual>): void {
     const pos = this.#spawnPosition();
-    runtime.walker.x = pos.x;
-    runtime.walker.y = pos.y;
-    runtime.reset();
+    agent.walker.x = pos.x;
+    agent.walker.y = pos.y;
+    agent.reset();
   }
 
-  #syncRuntime<T extends Individual>(
-    runtimes: AgentRuntime<T>[],
+  #syncAgents<T extends Individual>(
+    agents: Agent<T>[],
     individuals: readonly T[],
   ): void {
-    while (runtimes.length < individuals.length) {
+    while (agents.length < individuals.length) {
       const pos = this.#spawnPosition();
-      runtimes.push(
-        new AgentRuntime(individuals[runtimes.length], new Walker(pos.x, pos.y)),
-      );
+      agents.push(new Agent(individuals[agents.length], new Walker(pos.x, pos.y)));
     }
-    if (runtimes.length > individuals.length) {
-      runtimes.length = individuals.length;
-    }
+    if (agents.length > individuals.length) agents.length = individuals.length;
   }
 
   #pruneTrades(consumers: readonly Consumer[], producers: readonly Producer[]): void {

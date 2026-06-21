@@ -134,7 +134,7 @@ export class SimulationController {
     this.#simNow += simDt;
 
     this.#stepWalkers(simDt);
-    this.#market.tick(this.#simNow, this.#referencePrice());
+    this.#market.tick(this.#simNow, this.#getEquilibriumPrice());
     this.#processReactivations();
     this.#resolveTrades();
     this.#detectEncounters();
@@ -258,8 +258,7 @@ export class SimulationController {
 
     let equilibriumChanged = false;
     while (this.#simNow >= this.#nextEquilibriumBinAt) {
-      const price =
-        this.#binPrices.length > 0 ? MathUtils.median(this.#binPrices) : null;
+      const price = this.#getEquilibriumPrice();
       this.#equilibriumHistory.push([
         Math.round(this.#nextEquilibriumBinAt / 100) / 10,
         price,
@@ -274,13 +273,8 @@ export class SimulationController {
     if (equilibriumChanged) this.#equilibriumChart.render(this.#equilibriumHistory);
   }
 
-  #referencePrice(): number {
-    if (this.#binPrices.length > 0) return MathUtils.median(this.#binPrices);
-    for (let i = this.#equilibriumHistory.length - 1; i >= 0; i--) {
-      const price = this.#equilibriumHistory[i][1];
-      if (price !== null) return price;
-    }
-    return AVERAGE_PRODUCER_COST;
+  #getEquilibriumPrice(): number | null {
+    return this.#binPrices.length > 0 ? MathUtils.median(this.#binPrices) : null;
   }
 
   #render(now: number): void {

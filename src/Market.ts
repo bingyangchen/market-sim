@@ -51,11 +51,11 @@ export class Market {
   #consumers: Consumer[];
   #producer: Producer[];
   #now = 0;
-  #referencePrice: number;
+  #equilibriumPrice: number;
 
   public constructor(averageProducerCost: number) {
     this.#averageProducerCost = averageProducerCost;
-    this.#referencePrice = averageProducerCost;
+    this.#equilibriumPrice = averageProducerCost;
     this.#consumers = [];
     this.#producer = [];
   }
@@ -75,9 +75,9 @@ export class Market {
     this.#producer.length = producerCount;
   }
 
-  public tick(now: number, referencePrice: number): void {
+  public tick(now: number, equilibriumPrice: number | null): void {
     this.#now = now;
-    this.#referencePrice = referencePrice;
+    if (equilibriumPrice !== null) this.#equilibriumPrice = equilibriumPrice;
     for (const consumer of this.#consumers) {
       if (consumer.active) consumer.updateOffer(now);
     }
@@ -171,7 +171,7 @@ export class Market {
 
   #enterConsumer(consumer: Consumer): void {
     const opening = MathUtils.clamp(
-      this.#referencePrice * (1 - OPENING_MARGIN),
+      this.#equilibriumPrice * (1 - OPENING_MARGIN),
       MIN_PRICE,
       consumer.maxPayable,
     );
@@ -180,7 +180,7 @@ export class Market {
 
   #enterProducer(producer: Producer): void {
     const opening = MathUtils.clamp(
-      this.#referencePrice * (1 + OPENING_MARGIN),
+      this.#equilibriumPrice * (1 + OPENING_MARGIN),
       producer.minSellable,
       this.#averageProducerCost * 2,
     );

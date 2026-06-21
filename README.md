@@ -60,7 +60,8 @@ surplus as you change how many buyers and sellers are in the market.
   condition reduces to `WTP ≥ WTA`, only mutually beneficial trades ever execute.
 * After a **successful** deal both parties leave the market for a cooldown
   (`DEAL_COOLDOWN_MS`), then re-enter with fresh offers. After a **failed**
-  meeting both pause briefly (`DEAL_FAIL_COOLDOWN_MS`) and keep searching.
+  meeting each party blacklists the other (entries expire after
+  `BLACKLIST_TTL_MS`) and keeps searching with everyone else.
 * Because matching is random and time-limited, **not every feasible trade is
   realized.**
 

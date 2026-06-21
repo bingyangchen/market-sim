@@ -15,7 +15,7 @@ const AVERAGE_CONSUMER_VALUE = 100 * 1.1;
 const AVERAGE_PRODUCER_COST = 100 / 1.1;
 const MAX_FRAME_MS = 50;
 const TRADE_FREEZE_MS = 600;
-const DEAL_FAIL_COOLDOWN_MS = 1000;
+const BLACKLIST_TTL_MS = 4000;
 const DEAL_COOLDOWN_MS = 4000;
 const WINDOW_MS = 5000;
 const CHART_REFRESH_MS = 200;
@@ -24,10 +24,40 @@ const EQUILIBRIUM_HISTORY_MAX = 600;
 
 type EquilibriumPoint = [seconds: number, price: number | null];
 
+class TradeBlacklist {
+  readonly #ttlMs: number;
+  #entries = new Map<number, number>();
+
+  public constructor(ttlMs: number) {
+    this.#ttlMs = ttlMs;
+  }
+
+  public isBlocked(partnerId: number, now: number): boolean {
+    const expiresAt = this.#entries.get(partnerId);
+    if (expiresAt === undefined) return false;
+    if (now >= expiresAt) {
+      this.#entries.delete(partnerId);
+      return false;
+    }
+    return true;
+  }
+
+  public add(partnerId: number, now: number): void {
+    this.#pruneExpired(now);
+    this.#entries.set(partnerId, now + this.#ttlMs);
+  }
+
+  #pruneExpired(now: number): void {
+    for (const [partnerId, expiresAt] of this.#entries) {
+      if (now >= expiresAt) this.#entries.delete(partnerId);
+    }
+  }
+}
+
 class Agent<T extends Individual> {
   public readonly individual: T;
   public readonly walker: Walker;
-  #unlockAt = 0;
+  readonly #blacklist = new TradeBlacklist(BLACKLIST_TTL_MS);
   #reactivateAt = 0;
 
   public constructor(individual: T, walker: Walker) {
@@ -35,8 +65,12 @@ class Agent<T extends Individual> {
     this.walker = walker;
   }
 
-  public isAvailable(now: number): boolean {
-    return this.individual.active && !this.walker.frozen && now >= this.#unlockAt;
+  public isAvailable(): boolean {
+    return this.individual.active && !this.walker.frozen;
+  }
+
+  public isBlockedFrom(partnerId: number, now: number): boolean {
+    return this.#blacklist.isBlocked(partnerId, now);
   }
 
   public freeze(): void {
@@ -47,8 +81,8 @@ class Agent<T extends Individual> {
     this.walker.frozen = false;
   }
 
-  public lock(now: number): void {
-    this.#unlockAt = now + DEAL_FAIL_COOLDOWN_MS;
+  public block(partnerId: number, now: number): void {
+    this.#blacklist.add(partnerId, now);
   }
 
   public leaveMarket(now: number): void {
@@ -224,8 +258,8 @@ export class SimulationController {
         });
         this.#equilibriumPricesChunks.push(outcome.price);
       } else {
-        consumer.lock(this.#now);
-        producer.lock(this.#now);
+        consumer.block(producer.individual.id, this.#now);
+        producer.block(consumer.individual.id, this.#now);
       }
     }
     this.#trades.length = kept;
@@ -234,11 +268,17 @@ export class SimulationController {
   #detectEncounters(): void {
     const radiusSq = ENCOUNTER_RADIUS * ENCOUNTER_RADIUS;
     for (const consumer of this.#consumers) {
-      if (!consumer.isAvailable(this.#now)) continue;
+      if (!consumer.isAvailable()) continue;
       const cx = consumer.walker.x;
       const cy = consumer.walker.y;
       for (const producer of this.#producers) {
-        if (!producer.isAvailable(this.#now)) continue;
+        if (!producer.isAvailable()) continue;
+        if (
+          consumer.isBlockedFrom(producer.individual.id, this.#now) ||
+          producer.isBlockedFrom(consumer.individual.id, this.#now)
+        ) {
+          continue;
+        }
         const dx = cx - producer.walker.x;
         const dy = cy - producer.walker.y;
         if (dx * dx + dy * dy > radiusSq) continue;

@@ -1,4 +1,3 @@
-import { BallTooltip, formatNodeTooltip } from "./BallTooltip";
 import {
   EquilibriumHistoryLineChart,
   SupplyDemandCurve,
@@ -6,6 +5,7 @@ import {
 } from "./Charts";
 import { Market } from "./Market";
 import { MathUtils } from "./MathUtils";
+import { NodeInspector } from "./NodeInspector";
 import { NODE_RADIUS, NODE_SIZE } from "./NodeSprites";
 import { type AgentView, CanvasRenderer } from "./Renderer";
 import { Walker } from "./Walker";
@@ -52,7 +52,6 @@ export class SimulationController {
   readonly #market: Market;
   readonly #renderer: CanvasRenderer;
   readonly #canvas: HTMLCanvasElement;
-  readonly #tooltip: BallTooltip;
   readonly #equilibriumChart: EquilibriumHistoryLineChart;
   readonly #curveChart: SupplyDemandCurve;
   readonly #surplusChart: SurplusBarChart;
@@ -71,21 +70,18 @@ export class SimulationController {
   #lastFrameMs: number | null = null;
   #lastChartMs = 0;
   #nextEquilibriumBinAt = WINDOW_MS;
-  #hoverRaf = 0;
 
   public constructor(elements: SimulationElements) {
     this.#market = new Market(AVERAGE_PRODUCER_COST);
     this.#renderer = new CanvasRenderer(elements.canvas);
     this.#canvas = elements.canvas;
-    this.#tooltip = new BallTooltip();
     this.#equilibriumChart = new EquilibriumHistoryLineChart(
       elements.equilibriumChart,
       AVERAGE_PRODUCER_COST,
     );
     this.#curveChart = new SupplyDemandCurve(elements.curveChart);
     this.#surplusChart = new SurplusBarChart(elements.surplusChart);
-    this.#canvas.addEventListener("pointermove", this.#onPointerMove);
-    this.#canvas.addEventListener("pointerleave", this.#onPointerLeave);
+    new NodeInspector(this.#canvas, this.#renderer, this.#market, () => this.#running);
   }
 
   public setPopulation(consumerCount: number, producerCount: number): void {
@@ -334,41 +330,4 @@ export class SimulationController {
       y: NODE_RADIUS + Math.random() * (height - NODE_SIZE),
     };
   }
-
-  readonly #onPointerMove = (event: PointerEvent): void => {
-    const rect = this.#canvas.getBoundingClientRect();
-    const target = this.#renderer.hitTest(
-      event.clientX - rect.left,
-      event.clientY - rect.top,
-    );
-    this.#renderer.setHovered(target);
-
-    const info = target === null ? null : this.#market.describe(target.role, target.id);
-    if (info === null) {
-      this.#tooltip.hide();
-      if (!this.#running) this.#renderer.repaint(performance.now());
-      return;
-    }
-    this.#tooltip.show(event.clientX, event.clientY, formatNodeTooltip(info));
-    if (!this.#running) {
-      this.#renderer.repaint(performance.now());
-      if (this.#hoverRaf === 0)
-        this.#hoverRaf = requestAnimationFrame(this.#hoverFrame);
-    }
-  };
-
-  readonly #onPointerLeave = (): void => {
-    this.#renderer.setHovered(null);
-    this.#tooltip.hide();
-    if (!this.#running) this.#renderer.repaint(performance.now());
-  };
-
-  readonly #hoverFrame = (now: number): void => {
-    if (this.#running || this.#renderer.hovered === null) {
-      this.#hoverRaf = 0;
-      return;
-    }
-    this.#renderer.repaint(now);
-    this.#hoverRaf = requestAnimationFrame(this.#hoverFrame);
-  };
 }

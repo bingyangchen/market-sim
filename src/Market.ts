@@ -2,7 +2,6 @@ import { Consumer, type NodeInfo, Producer, type Role } from "./Individual";
 import { MathUtils } from "./MathUtils";
 
 const OPENING_MARGIN = 0.4;
-const MIN_PRICE = 1;
 
 export interface CurvePoint {
   quantity: number;
@@ -47,13 +46,13 @@ export class Market {
 
   public setPopulation(consumerCount: number, producerCount: number): Population {
     while (this.#consumers.length < consumerCount) {
-      const consumer = new Consumer(this.#consumers.length, this.#generatePrice());
+      const consumer = new Consumer(this.#consumers.length, this.#averageProducerCost);
       this.activateConsumer(consumer);
       this.#consumers.push(consumer);
     }
     this.#consumers.length = consumerCount;
     while (this.#producers.length < producerCount) {
-      const producer = new Producer(this.#producers.length, this.#generatePrice());
+      const producer = new Producer(this.#producers.length, this.#averageProducerCost);
       this.activateProducer(producer);
       this.#producers.push(producer);
     }
@@ -118,7 +117,7 @@ export class Market {
   public activateConsumer(consumer: Consumer): void {
     const opening = MathUtils.clamp(
       this.#equilibriumPrice * (1 - OPENING_MARGIN),
-      MIN_PRICE,
+      1,
       consumer.maxPayable,
     );
     consumer.enterMarket(this.#now, opening);
@@ -131,13 +130,5 @@ export class Market {
       this.#averageProducerCost * 2,
     );
     producer.enterMarket(this.#now, opening);
-  }
-
-  #generatePrice(): number {
-    return MathUtils.clamp(
-      MathUtils.normalSample(this.#averageProducerCost, this.#averageProducerCost / 2),
-      MIN_PRICE,
-      this.#averageProducerCost * 2,
-    );
   }
 }

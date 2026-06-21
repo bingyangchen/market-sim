@@ -24,6 +24,7 @@ export type NodeInfo = ConsumerInfo | ProducerInfo;
 
 export abstract class Individual {
   public readonly id: number;
+  protected averageProducerCost: number;
   public active = true;
   protected concessionMs = CONCESSION_MS;
   protected abstract readonly role: Role;
@@ -32,8 +33,9 @@ export abstract class Individual {
   #opening = 0;
   #offer = 0;
 
-  public constructor(id: number) {
+  public constructor(id: number, averageProducerCost: number) {
     this.id = id;
+    this.averageProducerCost = averageProducerCost;
   }
 
   public enterMarket(now: number, opening: number): void {
@@ -63,15 +65,23 @@ export abstract class Individual {
   protected abstract get reservation(): number;
 
   public abstract describe(): NodeInfo;
+
+  protected generatePrice(): number {
+    return MathUtils.clamp(
+      MathUtils.normalSample(this.averageProducerCost, this.averageProducerCost / 2),
+      1,
+      this.averageProducerCost * 2,
+    );
+  }
 }
 
 export class Consumer extends Individual {
   protected readonly role = "consumer";
   readonly #maxPayable: number;
 
-  public constructor(id: number, maxPayable: number) {
-    super(id);
-    this.#maxPayable = maxPayable;
+  public constructor(id: number, averageProducerCost: number, maxPayable?: number) {
+    super(id, averageProducerCost);
+    this.#maxPayable = maxPayable ?? this.generatePrice();
   }
 
   public get maxPayable(): number {
@@ -101,9 +111,9 @@ export class Producer extends Individual {
   protected readonly role = "producer";
   readonly #minSellable: number;
 
-  public constructor(id: number, minSellable: number) {
-    super(id);
-    this.#minSellable = minSellable;
+  public constructor(id: number, averageProducerCost: number, minSellable?: number) {
+    super(id, averageProducerCost);
+    this.#minSellable = minSellable ?? this.generatePrice();
   }
 
   public get minSellable(): number {

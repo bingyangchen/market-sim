@@ -89,7 +89,7 @@ export class SimulationController {
   readonly #producers: Agent<Producer>[] = [];
   readonly #trades: ActiveTrade[] = [];
   readonly #deals: DealRecord[] = [];
-  readonly #binPrices: number[] = [];
+  readonly #equilibriumPricesChunks: number[] = [];
   readonly #equilibriumHistory: EquilibriumPoint[] = [];
 
   #timeScale = 1;
@@ -136,7 +136,7 @@ export class SimulationController {
     this.#renderer.resize();
     this.#scatterWalkers();
     this.#deals.length = 0;
-    this.#binPrices.length = 0;
+    this.#equilibriumPricesChunks.length = 0;
     this.#trades.length = 0;
     this.#equilibriumHistory.length = 0;
     this.#now = 0;
@@ -172,7 +172,11 @@ export class SimulationController {
     this.#resolveTrades();
     this.#detectEncounters();
     this.#updateAnalytics();
-    this.#render(now);
+    this.#renderer.draw(
+      this.#toViews(this.#consumers),
+      this.#toViews(this.#producers),
+      now,
+    );
 
     this.#rafId = requestAnimationFrame(this.#frame);
   };
@@ -223,7 +227,7 @@ export class SimulationController {
           consumerSurplus: outcome.consumerSurplus,
           producerSurplus: outcome.producerSurplus,
         });
-        this.#binPrices.push(outcome.price);
+        this.#equilibriumPricesChunks.push(outcome.price);
       } else {
         consumer.scheduleUnlock(this.#now);
         producer.scheduleUnlock(this.#now);
@@ -285,7 +289,7 @@ export class SimulationController {
       if (this.#equilibriumHistory.length > EQUILIBRIUM_HISTORY_MAX) {
         this.#equilibriumHistory.shift();
       }
-      this.#binPrices.length = 0;
+      this.#equilibriumPricesChunks.length = 0;
       this.#nextEquilibriumBinAt += WINDOW_MS;
       equilibriumChanged = true;
     }
@@ -293,15 +297,9 @@ export class SimulationController {
   }
 
   #calculateEquilibriumPrice(): number | null {
-    return this.#binPrices.length > 0 ? MathUtils.median(this.#binPrices) : null;
-  }
-
-  #render(now: number): void {
-    this.#renderer.draw(
-      this.#toViews(this.#consumers),
-      this.#toViews(this.#producers),
-      now,
-    );
+    return this.#equilibriumPricesChunks.length > 0
+      ? MathUtils.median(this.#equilibriumPricesChunks)
+      : null;
   }
 
   #toViews(agents: readonly Agent<Individual>[]): AgentView[] {
@@ -319,9 +317,9 @@ export class SimulationController {
   }
 
   #placeWalker(agent: Agent<Individual>): void {
-    const pos = this.#spawnPosition();
-    agent.walker.x = pos.x;
-    agent.walker.y = pos.y;
+    const { x, y } = this.#spawnPosition();
+    agent.walker.x = x;
+    agent.walker.y = y;
   }
 
   #syncAgents<T extends Individual>(
@@ -329,8 +327,8 @@ export class SimulationController {
     individuals: readonly T[],
   ): void {
     while (agents.length < individuals.length) {
-      const pos = this.#spawnPosition();
-      agents.push(new Agent(individuals[agents.length], new Walker(pos.x, pos.y)));
+      const { x, y } = this.#spawnPosition();
+      agents.push(new Agent(individuals[agents.length], new Walker(x, y)));
     }
     if (agents.length > individuals.length) agents.length = individuals.length;
   }

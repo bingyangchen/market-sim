@@ -130,7 +130,7 @@ export class SimulationController {
     this.#simNow += simDt;
 
     this.#stepWalkers(simDt);
-    this.#market.tick(this.#simNow, this.#getEquilibriumPrice());
+    this.#market.tick(this.#simNow, this.#calculateEquilibriumPrice());
     this.#processReactivations();
     this.#resolveTrades();
     this.#detectEncounters();
@@ -254,7 +254,7 @@ export class SimulationController {
 
     let equilibriumChanged = false;
     while (this.#simNow >= this.#nextEquilibriumBinAt) {
-      const price = this.#getEquilibriumPrice();
+      const price = this.#calculateEquilibriumPrice();
       this.#equilibriumHistory.push([
         Math.round(this.#nextEquilibriumBinAt / 100) / 10,
         price,
@@ -269,7 +269,7 @@ export class SimulationController {
     if (equilibriumChanged) this.#equilibriumChart.render(this.#equilibriumHistory);
   }
 
-  #getEquilibriumPrice(): number | null {
+  #calculateEquilibriumPrice(): number | null {
     return this.#binPrices.length > 0 ? MathUtils.median(this.#binPrices) : null;
   }
 

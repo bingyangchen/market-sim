@@ -53,8 +53,6 @@ export abstract class Individual {
 
   public abstract updateOffer(now: number, marketPrice: number): void;
 
-  protected abstract get limit(): number;
-
   public abstract describe(): NodeInfo;
 
   protected generatePrice(): number {
@@ -95,10 +93,6 @@ export class Consumer extends Individual {
     return this.offer;
   }
 
-  protected get limit(): number {
-    return this.#maxPayable;
-  }
-
   public describe(): ConsumerInfo {
     return {
       role: this.role,
@@ -137,10 +131,6 @@ export class Producer extends Individual {
 
   public get askPrice(): number {
     return this.offer;
-  }
-
-  protected get limit(): number {
-    return this.#minSellable;
   }
 
   public describe(): ProducerInfo {

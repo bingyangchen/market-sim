@@ -20,6 +20,7 @@ import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 
 import type { CurvePoint } from "./Market";
+import { CONSUMER_COLOR, PRICE_COLOR, PRODUCER_COLOR } from "./Palette";
 
 echarts.use([
   LineChart,
@@ -47,12 +48,9 @@ const INK = "#2b333b";
 const INK_SOFT = "#9aa6b2";
 const HAIRLINE = "#edf0f4";
 const AXIS_LINE = "#cbd3dc";
-const CONSUMER = "#4c8bf5";
-const PRODUCER = "#de5246";
-const PRICE = "#7b68ee";
 
 echarts.registerTheme("marketsim", {
-  color: [CONSUMER, PRODUCER, PRICE],
+  color: [CONSUMER_COLOR, PRODUCER_COLOR, PRICE_COLOR],
   backgroundColor: "transparent",
   textStyle: { fontFamily: FONT },
   title: { textStyle: { color: INK, fontSize: 13, fontWeight: 600 } },
@@ -206,8 +204,8 @@ export class EquilibriumHistoryLineChart extends Chart {
           data: [],
           showSymbol: false,
           connectNulls: false,
-          lineStyle: { width: 2.4, color: PRICE },
-          itemStyle: { color: PRICE },
+          lineStyle: { width: 2.4, color: PRICE_COLOR },
+          itemStyle: { color: PRICE_COLOR },
           areaStyle: { color: EQUILIBRIUM_AREA_FILL },
           emphasis: { disabled: true },
           markLine: {
@@ -283,10 +281,10 @@ export class SupplyDemandCurve extends Chart {
         min: 0,
       },
       series: [
-        SupplyDemandCurve.#buildCurveLine("Bid", [], CONSUMER, false),
-        SupplyDemandCurve.#buildCurveLine("Ask", [], PRODUCER, false),
-        SupplyDemandCurve.#buildCurveLine("Max payable", [], CONSUMER, true),
-        SupplyDemandCurve.#buildCurveLine("Min sellable", [], PRODUCER, true),
+        SupplyDemandCurve.#buildCurveLine("Bid", [], CONSUMER_COLOR, false),
+        SupplyDemandCurve.#buildCurveLine("Ask", [], PRODUCER_COLOR, false),
+        SupplyDemandCurve.#buildCurveLine("Max payable", [], CONSUMER_COLOR, true),
+        SupplyDemandCurve.#buildCurveLine("Min sellable", [], PRODUCER_COLOR, true),
       ],
     };
   }

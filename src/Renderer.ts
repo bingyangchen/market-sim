@@ -5,9 +5,8 @@ import {
   NODE_RADIUS,
   type NodeSprite,
 } from "./NodeSprites";
+import { CONSUMER_COLOR, PRODUCER_COLOR } from "./Palette";
 
-const CONSUMER_COLOR = "#4C8BF5";
-const PRODUCER_COLOR = "#DE5246";
 const HIT_SLOP = 1.1;
 const BREATH_BASE = 1.16;
 const BREATH_AMP = 0.12;

@@ -1,9 +1,10 @@
 import { SimulationController } from "./Simulation";
 
-const REFERENCE_PAUSE_TIME = 100;
-const MIN_PAUSE_TIME = 10;
-const MAX_PAUSE_TIME = 200;
 const SPEED_SCALE = 100;
+const MIN_SPEED_MULTIPLIER = 0.5;
+const MAX_SPEED_MULTIPLIER = 10;
+const DEFAULT_SPEED_MULTIPLIER = 1;
+const SPEED_STEP_MULTIPLIER = 0.05;
 const SLIDER_TWEEN_MS = 150;
 
 type RunState = "idle" | "running" | "paused";
@@ -131,10 +132,10 @@ function initAllUserInputs(): void {
   producerCountInput.step = "1";
   producerCountInput.value = "100";
 
-  speedInput.min = String((REFERENCE_PAUSE_TIME / MAX_PAUSE_TIME) * SPEED_SCALE);
-  speedInput.max = String((REFERENCE_PAUSE_TIME / MIN_PAUSE_TIME) * SPEED_SCALE);
-  speedInput.step = "5";
-  speedInput.value = String(SPEED_SCALE);
+  speedInput.min = String(MIN_SPEED_MULTIPLIER * SPEED_SCALE);
+  speedInput.max = String(MAX_SPEED_MULTIPLIER * SPEED_SCALE);
+  speedInput.step = String(SPEED_STEP_MULTIPLIER * SPEED_SCALE);
+  speedInput.value = String(DEFAULT_SPEED_MULTIPLIER * SPEED_SCALE);
 }
 
 function syncSlider(

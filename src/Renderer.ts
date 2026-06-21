@@ -24,7 +24,7 @@ export interface AgentView {
   x: number;
   y: number;
   active: boolean;
-  trading: boolean;
+  frozen: boolean;
 }
 
 export class CanvasRenderer {
@@ -135,7 +135,7 @@ export class CanvasRenderer {
     this.#context.lineWidth = 2;
     this.#context.strokeStyle = color;
     for (const view of views) {
-      if (!view.trading) continue;
+      if (!view.frozen) continue;
       this.#context.globalAlpha = 0.35 + 0.45 * (1 - pulse);
       this.#context.beginPath();
       this.#context.arc(view.x, view.y, radius, 0, Math.PI * 2);

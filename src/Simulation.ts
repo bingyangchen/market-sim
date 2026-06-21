@@ -4,7 +4,7 @@ import {
   SurplusBarChart,
 } from "./Charts";
 import type { Consumer, Individual, Producer } from "./Individual";
-import { Market } from "./Market";
+import { Market, type TradeOutcome } from "./Market";
 import { MathUtils } from "./MathUtils";
 import { NodeInspector } from "./NodeInspector";
 import { NODE_RADIUS, NODE_SIZE } from "./NodeSprites";
@@ -34,27 +34,24 @@ class Agent<T extends Individual> {
     this.walker = walker;
   }
 
-  public get isTrading(): boolean {
-    return this.walker.frozen;
-  }
-
   public isAvailable(now: number): boolean {
-    return this.individual.active && !this.isTrading && now >= this.#unlockAt;
+    return this.individual.active && !this.walker.frozen && now >= this.#unlockAt;
   }
 
-  public startTrade(): void {
+  public freeze(): void {
     this.walker.frozen = true;
   }
 
-  public completeTrade(): void {
+  public unfreeze(): void {
     this.walker.frozen = false;
   }
 
-  public scheduleUnlock(now: number): void {
+  public lock(now: number): void {
     this.#unlockAt = now + DEAL_FAIL_COOLDOWN_MS;
   }
 
-  public scheduleReactivation(now: number): void {
+  public leaveMarket(now: number): void {
+    this.individual.leaveMarket();
     this.#reactivateAt = now + DEAL_COOLDOWN_MS;
   }
 
@@ -68,6 +65,7 @@ class Agent<T extends Individual> {
 interface ActiveTrade {
   consumer: Agent<Consumer>;
   producer: Agent<Producer>;
+  outcome: TradeOutcome;
   completeAt: number;
 }
 
@@ -212,16 +210,12 @@ export class SimulationController {
         this.#trades[kept++] = trade;
         continue;
       }
-      const { consumer, producer } = trade;
-      const outcome = this.#market.attemptTrade(
-        consumer.individual,
-        producer.individual,
-      );
-      consumer.completeTrade();
-      producer.completeTrade();
+      const { consumer, producer, outcome } = trade;
+      consumer.unfreeze();
+      producer.unfreeze();
       if (outcome.dealt) {
-        consumer.scheduleReactivation(this.#now);
-        producer.scheduleReactivation(this.#now);
+        consumer.leaveMarket(this.#now);
+        producer.leaveMarket(this.#now);
         this.#deals.push({
           t: this.#now,
           consumerSurplus: outcome.consumerSurplus,
@@ -229,8 +223,8 @@ export class SimulationController {
         });
         this.#equilibriumPricesChunks.push(outcome.price);
       } else {
-        consumer.scheduleUnlock(this.#now);
-        producer.scheduleUnlock(this.#now);
+        consumer.lock(this.#now);
+        producer.lock(this.#now);
       }
     }
     this.#trades.length = kept;
@@ -247,11 +241,12 @@ export class SimulationController {
         const dx = cx - producer.walker.x;
         const dy = cy - producer.walker.y;
         if (dx * dx + dy * dy > radiusSq) continue;
-        consumer.startTrade();
-        producer.startTrade();
+        consumer.freeze();
+        producer.freeze();
         this.#trades.push({
           consumer,
           producer,
+          outcome: this.#market.trade(consumer.individual, producer.individual),
           completeAt: this.#now + TRADE_FREEZE_MS,
         });
         break;
@@ -307,7 +302,7 @@ export class SimulationController {
       x: agent.walker.x,
       y: agent.walker.y,
       active: agent.individual.active,
-      trading: agent.isTrading,
+      frozen: agent.walker.frozen,
     }));
   }
 
@@ -344,8 +339,8 @@ export class SimulationController {
         this.#trades[kept++] = trade;
         continue;
       }
-      if (consumerStays) trade.consumer.completeTrade();
-      if (producerStays) trade.producer.completeTrade();
+      if (consumerStays) trade.consumer.unfreeze();
+      if (producerStays) trade.producer.unfreeze();
     }
     this.#trades.length = kept;
   }

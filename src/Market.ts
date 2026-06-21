@@ -60,27 +60,20 @@ export class Market {
   public tick(now: number, equilibriumPrice: number | null): void {
     this.#now = now;
     if (equilibriumPrice !== null) this.#equilibriumPrice = equilibriumPrice;
-    for (const consumer of this.#consumers) {
-      if (consumer.active) consumer.updateOffer(now);
-    }
-    for (const producer of this.#producers) {
-      if (producer.active) producer.updateOffer(now);
-    }
+    for (const consumer of this.#consumers) consumer.updateOffer(now);
+    for (const producer of this.#producers) producer.updateOffer(now);
   }
 
-  public attemptTrade(consumer: Consumer, producer: Producer): TradeOutcome {
+  public trade(consumer: Consumer, producer: Producer): TradeOutcome {
     if (consumer.bidPrice < producer.askPrice) return NO_DEAL;
 
     const price = (consumer.bidPrice + producer.askPrice) / 2;
-    const outcome: TradeOutcome = {
+    return {
       dealt: true,
       price,
       consumerSurplus: consumer.maxPayable - price,
       producerSurplus: price - producer.minSellable,
     };
-    consumer.leaveMarket();
-    producer.leaveMarket();
-    return outcome;
   }
 
   public describe(role: Role, id: number): NodeInfo | null {

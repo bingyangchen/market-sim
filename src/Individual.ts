@@ -52,6 +52,7 @@ export abstract class Individual {
   protected abstract determineInitialOffer(marketPrice: number): number;
 
   public updateOffer(now: number): void {
+    if (!this.active) return;
     const progress = MathUtils.clamp((now - this.#roundStart) / CONCESSION_MS, 0, 1);
     this.#offer = this.#initailOffer + (this.limit - this.#initailOffer) * progress;
   }

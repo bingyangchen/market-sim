@@ -39,7 +39,7 @@ class Agent<T extends Individual> {
   }
 
   public isAvailable(now: number): boolean {
-    return !this.isTrading && now >= this.#unlockAt;
+    return this.individual.active && !this.isTrading && now >= this.#unlockAt;
   }
 
   public freeze(): void {
@@ -229,15 +229,11 @@ export class SimulationController {
   #detectEncounters(): void {
     const radiusSq = ENCOUNTER_RADIUS * ENCOUNTER_RADIUS;
     for (const consumer of this.#consumers) {
-      if (!consumer.isAvailable(this.#simNow) || !consumer.individual.active) {
-        continue;
-      }
+      if (!consumer.isAvailable(this.#simNow)) continue;
       const cx = consumer.walker.x;
       const cy = consumer.walker.y;
       for (const producer of this.#producers) {
-        if (!producer.isAvailable(this.#simNow) || !producer.individual.active) {
-          continue;
-        }
+        if (!producer.isAvailable(this.#simNow)) continue;
         const dx = cx - producer.walker.x;
         const dy = cy - producer.walker.y;
         if (dx * dx + dy * dy > radiusSq) continue;

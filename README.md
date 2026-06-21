@@ -2,26 +2,111 @@
 
 [![Deploy](https://github.com/bingyangchen/market-sim/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/bingyangchen/market-sim/actions/workflows/deploy.yml)
 
-This project trys to simulate the transactions happeneing in the market. You can see how the market organize itself, that is, run into equilibrium, and the difference of consumer surplus and producer surplus under different situations.
+A real-time, agent-based simulation of a **decentralized market**. Buyers and
+sellers wander on a canvas, bump into each other at random, and strike bilateral
+deals. You watch a price emerge over time and compare consumer vs. producer
+surplus as you change how many buyers and sellers are in the market.
 
-## Mechanism Descriptions
+> **What this is (and isn't).** This is a **search-and-bargaining** market:
+> agents meet randomly and split the difference on price. It is **not** Walrasian
+> market clearing or perfect competition. The "Market Equilibrium" chart plots
+> the *realized median transaction price*, and the dashed line on it is the
+> *theoretical competitive equilibrium* `P*` shown only as a benchmark — the two
+> need not coincide. See [Caveats](#caveats).
 
-* We have a preset fair value, and each consumer and each producer get their *max willingness to pay* / *min willingness to sell* from a normal distribution whose mean is the preset fair value.
+## Mechanism
 
-* Upon receiving the *max willingness to pay*, the consumer will then choose an *bid price* that falls at somewhere below the *max willingness to pay*. The *bid price* is determined by both the *max willingness to pay* and the *aggressiveness*. The more aggressive the consumer is, the bigger will the gap between the *max willingness to pay* and the *bid price*.
+### 1. Agents and reservation values
 
-* On the other hand, upon receiving the *min willingness to sell*, the producer will then choose an *ask price* that falls at somewhere above the *min willingness to sell*. The *ask price* is, similarly, determined by both the *min willingness to sell* and the *aggressiveness*. The more aggressive the consumer is, the bigger will the gap between the *min willingness to sell* and the *ask price*.
+* Each **consumer** draws a **max willingness to pay** (WTP, `maxPayable`) from a
+  normal distribution centered on `AVERAGE_CONSUMER_VALUE`.
+* Each **producer** draws a **min willingness to sell** (WTA, `minSellable`) from
+  a normal distribution centered on `AVERAGE_PRODUCER_COST`.
+* **Buyers' values and sellers' costs come from *different* distributions** with
+  `AVERAGE_CONSUMER_VALUE > AVERAGE_PRODUCER_COST`. That gap is the **wedge** that
+  creates gains from trade. Each role's spread is proportional to its own mean
+  (`σ = mean / 2`), and draws are clamped to stay positive. Reservation values
+  are fixed for the lifetime of an agent.
+* Sorting these reservation values yields the **latent demand curve** (WTP, high
+  to low) and **latent supply curve** (WTA, low to high). Where they cross is the
+  competitive equilibrium `(P*, Q*)`.
 
-* After deciding the bis/ask price, all the consumers and producers then go to the market. We randomly match each consumer to each producer. However, it's not truely random because we will try to let each producer confront the same amount of consumers. That is, we assume that the consumer won't choose a producer that already has lots of consumers in front of it if there is some other producers with less consumers. So, for example, if there is 10 consumers and 2 producers in the market, it will end up with each producer having 5 consumers in front.
+  With the proportional-spread convention above and equal agent counts, the
+  schedules cross at the **harmonic mean** of the two means:
 
-* The matching stage is divided into two phases. The first phase was described above, and if some comsumers didn't make deal, they will enter the second phase, in which they can go to find another producer that also didn't make deal in the first phase. However, it's not guarantee that thes individuals will make deal in the second phase.
+  ```
+  P* = 2 · μ_value · μ_cost / (μ_value + μ_cost)
+  ```
 
-* If a producer or a consumer fail to deal after the two matching phases, it will become less aggressive. In contrast, if a consumer or a producer keep making deal, it will become more aggressive. The *agggressiveness* is reflected when that consumer/producer bid/ask a price.
+### 2. Offers and concession
 
-* You can arbitrarily choose two numbers as the amount of consumers and producers, and furthermore check if the consumer surplus and producer surplus differ over each combination of amounts. You will hopefully acquire such conclusion that says if consumers are more than producers, the producer surplus will be higher than the consumer surplus; and if producers are more than consumers, the consumer surplus will be higher than the producer surplus. We can explain this phenomenon as that: the more "competitive" it is between consumers, the less surplus will each of them end up acquiring, and same story for producers.
+* On entering the market an agent posts an **aggressive opening offer** relative
+  to the current market price (`OPENING_MARGIN`): a buyer bids *below* it, a
+  seller asks *above* it.
+* Over `CONCESSION_MS` it **concedes linearly toward its own reservation value**:
+  an unmatched buyer raises its bid toward its WTP; an unmatched seller lowers its
+  ask toward its WTA. A buyer never bids above its WTP; a seller never asks below
+  its WTA.
+* "Market price" here is the **running median of recent transaction prices**
+  (seeded at the theoretical `P*`). Note this makes offers *self-referential*:
+  agents anchor to a price that is itself produced by past deals.
 
-## Questions You Might Have
+### 3. Matching and pricing
 
-1. Why is the final equillibrium quantity less than where the demand Ccrve and the supply curve actually cross?
+* Agents move randomly. When a buyer and a seller come within `ENCOUNTER_RADIUS`,
+  they pair up and freeze briefly.
+* A deal happens **iff `bid ≥ ask`**. The transaction price is the **midpoint**
+  `(bid + ask) / 2` — i.e. *split-the-difference* bargaining. Because the deal
+  condition reduces to `WTP ≥ WTA`, only mutually beneficial trades ever execute.
+* After a **successful** deal both parties leave the market for a cooldown
+  (`DEAL_COOLDOWN_MS`), then re-enter with fresh offers. After a **failed**
+  meeting both pause briefly (`DEAL_FAIL_COOLDOWN_MS`) and keep searching.
+* Because matching is random and time-limited, **not every feasible trade is
+  realized.**
 
-* It's because that we let the consumers randomly find the producers, and each comsumer only has two chances to find a producer willing to sell, so some *possible* matching result may not realize.
+### 4. Read-outs
+
+* **Market Equilibrium** — the median transaction price over time (solid line),
+  with a dashed reference line at the theoretical competitive equilibrium `P*`.
+  The gap between the two is the combined effect of search frictions and the
+  midpoint pricing rule.
+* **Surplus** — consumer surplus `Σ(WTP − price)` and producer surplus
+  `Σ(price − WTA)` summed over deals in a recent time window.
+* **Curve** — the live `bid`/`ask` offers (solid) together with the latent
+  `WTP`/`WTA` reservation schedules (dashed). The crossing of the dashed lines is
+  `(P*, Q*)`.
+
+## What to try
+
+* **Change the buyer/seller mix.** The **scarcer side tends to capture more
+  surplus**. Be precise about *why* in this model, though: same-side agents never
+  bid against one another, so this is **not** textbook price competition. The
+  crowded side waits longer to find a partner, concedes further toward its
+  reservation value, and therefore accepts worse prices. It is a
+  **search-congestion** effect, not a competitive scarcity rent at a common
+  clearing price.
+* **Compare realized quantity to the dashed crossing.** Realized `Q` falls short
+  of `Q*` because random meeting plus limited search time leaves some feasible
+  trades unmatched.
+
+## Caveats
+
+* This is a **decentralized search market with bilateral split-the-difference
+  bargaining** — not Walrasian clearing, not perfect competition, not a double
+  auction.
+* The "Market Equilibrium" series is a **realized median price**, not a
+  market-clearing price, and it is **self-referential** (agents anchor their
+  offers to it).
+* Concession is a **mechanical, time-based heuristic** within a single market
+  visit. There is **no cross-round learning** and no rational/Bayesian updating.
+
+## Development
+
+```bash
+npm install      # install dependencies
+npm run dev      # start the Vite dev server
+npm run build    # type-check and produce a production build
+npm run typecheck
+npm run lint
+npm run format
+```

@@ -44,12 +44,12 @@ function readSpeedValue(): number {
   return isNaN(parsed) || parsed <= 0 ? SPEED_SCALE : parsed;
 }
 
-const controller = new SimulationController({
+const controller = new SimulationController(
   canvas,
-  equilibriumChart: equilibriumChartElement,
-  curveChart: curveChartElement,
-  surplusChart: surplusChartElement,
-});
+  equilibriumChartElement,
+  curveChartElement,
+  surplusChartElement,
+);
 
 function pushPopulation(): void {
   controller.setPopulation(

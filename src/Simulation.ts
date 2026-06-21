@@ -43,13 +43,6 @@ interface DealRecord {
   producerSurplus: number;
 }
 
-export interface SimulationElements {
-  canvas: HTMLCanvasElement;
-  equilibriumChart: HTMLElement;
-  curveChart: HTMLElement;
-  surplusChart: HTMLElement;
-}
-
 export class SimulationController {
   readonly #market: Market;
   readonly #renderer: CanvasRenderer;
@@ -73,16 +66,21 @@ export class SimulationController {
   #lastChartMs = 0;
   #nextEquilibriumBinAt = WINDOW_MS;
 
-  public constructor(elements: SimulationElements) {
+  public constructor(
+    canvas: HTMLCanvasElement,
+    equilibriumChart: HTMLElement,
+    curveChart: HTMLElement,
+    surplusChart: HTMLElement,
+  ) {
     this.#market = new Market(AVERAGE_PRODUCER_COST);
-    this.#renderer = new CanvasRenderer(elements.canvas);
-    this.#canvas = elements.canvas;
+    this.#renderer = new CanvasRenderer(canvas);
+    this.#canvas = canvas;
     this.#equilibriumChart = new EquilibriumHistoryLineChart(
-      elements.equilibriumChart,
+      equilibriumChart,
       AVERAGE_PRODUCER_COST,
     );
-    this.#curveChart = new SupplyDemandCurve(elements.curveChart);
-    this.#surplusChart = new SurplusBarChart(elements.surplusChart);
+    this.#curveChart = new SupplyDemandCurve(curveChart);
+    this.#surplusChart = new SurplusBarChart(surplusChart);
     new NodeInspector(this.#canvas, this.#renderer, this.#market, () => this.#running);
   }
 

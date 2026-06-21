@@ -1,67 +1,155 @@
 import { MathUtils } from "./MathUtils";
 
+const CONCESSION_MS = 10000;
+const OPENING_MARGIN = 0.4;
+
+export type Role = "consumer" | "producer";
+
+export interface ConsumerInfo {
+  role: "consumer";
+  id: number;
+  maxPayable: number;
+  bidPrice: number;
+  active: boolean;
+}
+
+export interface ProducerInfo {
+  role: "producer";
+  id: number;
+  minSellable: number;
+  askPrice: number;
+  active: boolean;
+}
+
+export type NodeInfo = ConsumerInfo | ProducerInfo;
+
 export abstract class Individual {
+  public active = true;
+  protected offer = 0;
+  #roundStart = 0;
+
   public readonly id: number;
-  public dealt = false;
-  protected aggressiveness: number;
+  protected valuationMean: number;
+  protected abstract readonly role: Role;
 
-  public constructor(id: number) {
+  public constructor(id: number, valuationMean: number) {
     this.id = id;
-    this.aggressiveness = MathUtils.oneTailNormalSample(0, 0.25, "right");
+    this.valuationMean = valuationMean;
   }
 
-  public deal(): void {
-    this.dealt = true;
-    this.aggressiveness = Math.max(0.05, this.aggressiveness * 1.1);
+  public enterMarket(now: number, marketPrice: number): void {
+    this.active = true;
+    this.#roundStart = now;
+    this.updateOffer(now, marketPrice);
   }
 
-  public failedToDeal(): void {
-    this.aggressiveness *= 0.9;
+  public leaveMarket(): void {
+    this.active = false;
+  }
+
+  protected getConcessionProgress(now: number): number {
+    return MathUtils.clamp((now - this.#roundStart) / CONCESSION_MS, 0, 1);
+  }
+
+  public abstract updateOffer(now: number, marketPrice: number): void;
+
+  protected abstract get limit(): number;
+
+  public abstract describe(): NodeInfo;
+
+  protected generatePrice(): number {
+    return MathUtils.clamp(
+      MathUtils.normalSample(this.valuationMean, this.valuationMean / 2),
+      1,
+      this.valuationMean * 2,
+    );
   }
 }
 
 export class Consumer extends Individual {
+  protected readonly role = "consumer";
   readonly #maxPayable: number;
-  #bidPrice = 0;
 
-  public constructor(id: number, maxPayable: number) {
-    super(id);
-    this.#maxPayable = maxPayable;
-    this.bid();
+  public constructor(id: number, averageConsumerValue: number, maxPayable?: number) {
+    super(id, averageConsumerValue);
+    this.#maxPayable = maxPayable ?? this.generatePrice();
   }
 
   public get maxPayable(): number {
     return this.#maxPayable;
   }
 
-  public get bidPrice(): number {
-    return this.#bidPrice;
+  public updateOffer(now: number, marketPrice: number): void {
+    if (!this.active) return;
+    if (marketPrice >= this.#maxPayable) {
+      this.offer = this.#maxPayable;
+      return;
+    }
+    const progress = this.getConcessionProgress(now);
+    this.offer =
+      marketPrice * (1 - OPENING_MARGIN * (1 - progress)) +
+      (this.#maxPayable - marketPrice) * progress;
   }
 
-  public bid(): void {
-    this.#bidPrice = this.#maxPayable * Math.max(0, 1 - this.aggressiveness);
+  public get bidPrice(): number {
+    return this.offer;
+  }
+
+  protected get limit(): number {
+    return this.#maxPayable;
+  }
+
+  public describe(): ConsumerInfo {
+    return {
+      role: this.role,
+      id: this.id,
+      maxPayable: this.maxPayable,
+      bidPrice: this.bidPrice,
+      active: this.active,
+    };
   }
 }
 
-export class Supplier extends Individual {
+export class Producer extends Individual {
+  protected readonly role = "producer";
   readonly #minSellable: number;
-  #askPrice = 0;
 
-  public constructor(id: number, minSellable: number) {
-    super(id);
-    this.#minSellable = minSellable;
-    this.ask();
+  public constructor(id: number, averageProducerCost: number, minSellable?: number) {
+    super(id, averageProducerCost);
+    this.#minSellable = minSellable ?? this.generatePrice();
   }
 
   public get minSellable(): number {
     return this.#minSellable;
   }
 
-  public get askPrice(): number {
-    return this.#askPrice;
+  public updateOffer(now: number, marketPrice: number): void {
+    if (!this.active) return;
+    if (marketPrice <= this.#minSellable) {
+      this.offer = this.#minSellable;
+      return;
+    }
+    const progress = this.getConcessionProgress(now);
+    this.offer =
+      marketPrice * (1 + OPENING_MARGIN * (1 - progress)) +
+      (this.#minSellable - marketPrice) * progress;
   }
 
-  public ask(): void {
-    this.#askPrice = this.#minSellable * (1 + this.aggressiveness);
+  public get askPrice(): number {
+    return this.offer;
+  }
+
+  protected get limit(): number {
+    return this.#minSellable;
+  }
+
+  public describe(): ProducerInfo {
+    return {
+      role: this.role,
+      id: this.id,
+      minSellable: this.minSellable,
+      askPrice: this.askPrice,
+      active: this.active,
+    };
   }
 }

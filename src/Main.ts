@@ -1,8 +1,8 @@
 import { SimulationController } from "./Simulation";
 
-const REFERENCE_PAUSE_TIME = 200;
-const MIN_PAUSE_TIME = 50;
-const MAX_PAUSE_TIME = 1000;
+const REFERENCE_PAUSE_TIME = 100;
+const MIN_PAUSE_TIME = 10;
+const MAX_PAUSE_TIME = 200;
 const SPEED_SCALE = 100;
 const SLIDER_TWEEN_MS = 150;
 
@@ -20,15 +20,18 @@ function requireElement<T extends HTMLElement>(
 }
 
 const canvas = requireElement("animation-field", HTMLCanvasElement);
-const equilibriumChartElement = requireElement("market-eq-chart", HTMLDivElement);
+const equilibriumChartElement = requireElement(
+  "market-equilibrium-chart",
+  HTMLDivElement,
+);
 const curveChartElement = requireElement("demand-supply-chart", HTMLDivElement);
 const surplusChartElement = requireElement("surplus-chart", HTMLDivElement);
 const runPauseButton = requireElement("run-pause-btn", HTMLButtonElement);
 const clearButton = requireElement("clear-btn", HTMLButtonElement);
 const consumerCountInput = requireElement("number-of-consumer", HTMLInputElement);
 const consumerCountText = requireElement("consumer-num-text", HTMLSpanElement);
-const supplierCountInput = requireElement("number-of-supplier", HTMLInputElement);
-const supplierCountText = requireElement("supplier-num-text", HTMLSpanElement);
+const producerCountInput = requireElement("number-of-producer", HTMLInputElement);
+const producerCountText = requireElement("producer-num-text", HTMLSpanElement);
 const speedInput = requireElement("speed", HTMLInputElement);
 const speedText = requireElement("speed-text", HTMLSpanElement);
 const allTabs = [...document.querySelectorAll<HTMLElement>(".tab")];
@@ -42,26 +45,21 @@ function readSpeedValue(): number {
 }
 
 const controller = new SimulationController(
-  {
-    canvas,
-    equilibriumChart: equilibriumChartElement,
-    curveChart: curveChartElement,
-    surplusChart: surplusChartElement,
-  },
-  REFERENCE_PAUSE_TIME,
+  canvas,
+  equilibriumChartElement,
+  curveChartElement,
+  surplusChartElement,
 );
 
-function pushPopulation(): void {
+function setPopulation(): void {
   controller.setPopulation(
     parseInt(consumerCountInput.value),
-    parseInt(supplierCountInput.value),
+    parseInt(producerCountInput.value),
   );
 }
 
 function commitSpeed(sliderValue: number): void {
-  const safe = sliderValue > 0 ? sliderValue : SPEED_SCALE;
-  const pauseTime = Math.round((REFERENCE_PAUSE_TIME * SPEED_SCALE) / safe);
-  controller.setPauseTime(pauseTime);
+  controller.speed = sliderValue / SPEED_SCALE;
 }
 
 function formatSpeed(sliderValue: number): string {
@@ -77,7 +75,7 @@ function handleRunPauseClick(): void {
   switch (runState) {
     case "idle":
       document.body.classList.remove("setup");
-      pushPopulation();
+      setPopulation();
       controller.start();
       runState = "running";
       break;
@@ -93,6 +91,27 @@ function handleRunPauseClick(): void {
   runPauseButton.textContent = runState === "running" ? "PAUSE" : "RUN";
 }
 
+function handleClear(): void {
+  location.reload();
+}
+
+function handleKeydown(event: KeyboardEvent): void {
+  const target = event.target;
+  if (target instanceof HTMLInputElement || target instanceof HTMLButtonElement) {
+    target.blur();
+  }
+  switch (event.code) {
+    case "Space":
+      event.preventDefault();
+      handleRunPauseClick();
+      break;
+    case "Escape":
+      event.preventDefault();
+      handleClear();
+      break;
+  }
+}
+
 function highlightTab(event: Event): void {
   allTabs.forEach((tab, index) => {
     const isActive = tab === event.currentTarget;
@@ -105,12 +124,12 @@ function initAllUserInputs(): void {
   consumerCountInput.min = "1";
   consumerCountInput.max = "300";
   consumerCountInput.step = "1";
-  consumerCountInput.value = "30";
+  consumerCountInput.value = "100";
 
-  supplierCountInput.min = "1";
-  supplierCountInput.max = "300";
-  supplierCountInput.step = "1";
-  supplierCountInput.value = "30";
+  producerCountInput.min = "1";
+  producerCountInput.max = "300";
+  producerCountInput.step = "1";
+  producerCountInput.value = "100";
 
   speedInput.min = String((REFERENCE_PAUSE_TIME / MAX_PAUSE_TIME) * SPEED_SCALE);
   speedInput.max = String((REFERENCE_PAUSE_TIME / MIN_PAUSE_TIME) * SPEED_SCALE);
@@ -188,16 +207,17 @@ function smoothBindSlider(
 
 function addAllEventListeners(): void {
   for (const tab of allTabs) tab.addEventListener("click", highlightTab);
-  smoothBindSlider(consumerCountInput, consumerCountText, pushPopulation);
-  smoothBindSlider(supplierCountInput, supplierCountText, pushPopulation);
+  smoothBindSlider(consumerCountInput, consumerCountText, setPopulation);
+  smoothBindSlider(producerCountInput, producerCountText, setPopulation);
   smoothBindSlider(speedInput, speedText, commitSpeed, formatSpeed);
   runPauseButton.addEventListener("click", handleRunPauseClick);
-  clearButton.addEventListener("click", () => location.reload());
+  clearButton.addEventListener("click", handleClear);
+  document.addEventListener("keydown", handleKeydown);
 }
 
 initAllUserInputs();
 syncSlider(consumerCountInput, consumerCountText);
-syncSlider(supplierCountInput, supplierCountText);
+syncSlider(producerCountInput, producerCountText);
 applySpeed();
-pushPopulation();
+setPopulation();
 addAllEventListeners();

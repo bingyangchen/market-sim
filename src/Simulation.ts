@@ -3,72 +3,146 @@ import {
   SupplyDemandCurve,
   SurplusBarChart,
 } from "./Charts";
-import { type DayResult, Market } from "./Market";
+import type { Consumer, Individual, Producer } from "./Individual";
+import { Market, type TradeOutcome } from "./Market";
 import { MathUtils } from "./MathUtils";
-import { CanvasRenderer } from "./Renderer";
+import { NodeInspector } from "./NodeInspector";
+import { NODE_RADIUS, NODE_SIZE } from "./NodeSprites";
+import { type AgentView, CanvasRenderer } from "./Renderer";
+import { Walker } from "./Walker";
 
-const INITIAL_EQUILIBRIUM = 100;
+const AVERAGE_CONSUMER_VALUE = 100 * 1.1;
+const AVERAGE_PRODUCER_COST = 100 / 1.1;
+const MAX_FRAME_MS = 50;
+const TRADE_FREEZE_MS = 600;
+const DEAL_FAIL_COOLDOWN_MS = 1000;
+const DEAL_COOLDOWN_MS = 4000;
+const WINDOW_MS = 5000;
+const CHART_REFRESH_MS = 200;
+const ENCOUNTER_RADIUS = NODE_SIZE * 1.3;
+const EQUILIBRIUM_HISTORY_MAX = 600;
 
-const DayStage = {
-  Scatter: 0,
-  GatherFirstWave: 1,
-  GatherSecondWave: 2,
-  SendHome: 3,
-} as const;
-const DAY_STAGE_COUNT = 4;
+type EquilibriumPoint = [seconds: number, price: number | null];
 
-type EquilibriumPoint = [day: number, price: number];
+class Agent<T extends Individual> {
+  public readonly individual: T;
+  public readonly walker: Walker;
+  #unlockAt = 0;
+  #reactivateAt = 0;
 
-export interface SimulationElements {
-  canvas: HTMLCanvasElement;
-  equilibriumChart: HTMLElement;
-  curveChart: HTMLElement;
-  surplusChart: HTMLElement;
+  public constructor(individual: T, walker: Walker) {
+    this.individual = individual;
+    this.walker = walker;
+  }
+
+  public isAvailable(now: number): boolean {
+    return this.individual.active && !this.walker.frozen && now >= this.#unlockAt;
+  }
+
+  public freeze(): void {
+    this.walker.frozen = true;
+  }
+
+  public unfreeze(): void {
+    this.walker.frozen = false;
+  }
+
+  public lock(now: number): void {
+    this.#unlockAt = now + DEAL_FAIL_COOLDOWN_MS;
+  }
+
+  public leaveMarket(now: number): void {
+    this.individual.leaveMarket();
+    this.#reactivateAt = now + DEAL_COOLDOWN_MS;
+  }
+
+  public reactivateIfNeeded(now: number): boolean {
+    if (this.#reactivateAt === 0 || now < this.#reactivateAt) return false;
+    this.#reactivateAt = 0;
+    return true;
+  }
+}
+
+interface ActiveTrade {
+  consumer: Agent<Consumer>;
+  producer: Agent<Producer>;
+  outcome: TradeOutcome;
+  completeAt: number;
+}
+
+interface DealRecord {
+  t: number;
+  consumerSurplus: number;
+  producerSurplus: number;
 }
 
 export class SimulationController {
   readonly #market: Market;
   readonly #renderer: CanvasRenderer;
+  readonly #canvas: HTMLCanvasElement;
   readonly #equilibriumChart: EquilibriumHistoryLineChart;
   readonly #curveChart: SupplyDemandCurve;
   readonly #surplusChart: SurplusBarChart;
-  #pauseTime: number;
 
+  readonly #consumers: Agent<Consumer>[] = [];
+  readonly #producers: Agent<Producer>[] = [];
+  readonly #trades: ActiveTrade[] = [];
+  readonly #deals: DealRecord[] = [];
+  readonly #equilibriumPricesChunks: number[] = [];
   readonly #equilibriumHistory: EquilibriumPoint[] = [];
-  #consumerCount = 0;
-  #supplierCount = 0;
+
+  #timeScale = 1;
   #running = false;
   #rafId = 0;
-  #dayStartMs: number | null = null;
-  #currentStage = -1;
-  #dayResult: DayResult | null = null;
+  #now = 0;
+  #lastFrameMs: number | null = null;
+  #lastChartMs = 0;
+  #nextEquilibriumBinAt = WINDOW_MS;
 
-  public constructor(elements: SimulationElements, pauseTime: number) {
-    this.#market = new Market(INITIAL_EQUILIBRIUM);
-    this.#renderer = new CanvasRenderer(elements.canvas);
+  public constructor(
+    canvas: HTMLCanvasElement,
+    equilibriumChart: HTMLElement,
+    curveChart: HTMLElement,
+    surplusChart: HTMLElement,
+  ) {
+    this.#market = new Market(AVERAGE_CONSUMER_VALUE, AVERAGE_PRODUCER_COST);
+    this.#renderer = new CanvasRenderer(canvas);
+    this.#canvas = canvas;
     this.#equilibriumChart = new EquilibriumHistoryLineChart(
-      elements.equilibriumChart,
-      INITIAL_EQUILIBRIUM,
+      equilibriumChart,
+      Market.theoreticalEquilibrium(AVERAGE_CONSUMER_VALUE, AVERAGE_PRODUCER_COST),
     );
-    this.#curveChart = new SupplyDemandCurve(elements.curveChart, INITIAL_EQUILIBRIUM);
-    this.#surplusChart = new SurplusBarChart(elements.surplusChart);
-    this.#pauseTime = pauseTime;
+    this.#curveChart = new SupplyDemandCurve(curveChart);
+    this.#surplusChart = new SurplusBarChart(surplusChart);
+    new NodeInspector(this.#canvas, this.#renderer, this.#market, () => this.#running);
   }
 
-  public setPopulation(consumerCount: number, supplierCount: number): void {
-    this.#consumerCount = consumerCount;
-    this.#supplierCount = supplierCount;
+  public set speed(multiplier: number) {
+    this.#timeScale = multiplier > 0 ? multiplier : 1;
   }
 
-  public setPauseTime(pauseTime: number): void {
-    this.#pauseTime = pauseTime;
+  public setPopulation(consumerCount: number, producerCount: number): void {
+    const { consumers, producers } = this.#market.setPopulation(
+      consumerCount,
+      producerCount,
+    );
+    this.#pruneTrades(consumers, producers);
+    this.#syncAgents(this.#consumers, consumers);
+    this.#syncAgents(this.#producers, producers);
   }
 
   public start(): void {
+    this.#renderer.resize();
+    this.#scatterWalkers();
+    this.#deals.length = 0;
+    this.#equilibriumPricesChunks.length = 0;
+    this.#trades.length = 0;
+    this.#equilibriumHistory.length = 0;
+    this.#now = 0;
+    this.#lastChartMs = 0;
+    this.#nextEquilibriumBinAt = WINDOW_MS;
+    this.#lastFrameMs = null;
     this.#running = true;
-    this.#dayStartMs = null;
-    this.#currentStage = -1;
-    this.#dayResult = null;
     this.#rafId = requestAnimationFrame(this.#frame);
   }
 
@@ -79,73 +153,205 @@ export class SimulationController {
 
   public resume(): void {
     this.#running = true;
-    this.#dayStartMs = null;
+    this.#lastFrameMs = null;
     this.#rafId = requestAnimationFrame(this.#frame);
   }
 
   readonly #frame = (now: number): void => {
     if (!this.#running) return;
-    if (this.#dayStartMs === null) this.#beginDay(now);
+    if (this.#lastFrameMs === null) this.#lastFrameMs = now;
+    const realTimeDelta = Math.min(MAX_FRAME_MS, now - this.#lastFrameMs);
+    this.#lastFrameMs = now;
+    const simulationTimeDelta = realTimeDelta * this.#timeScale;
+    this.#now += simulationTimeDelta;
 
-    let elapsed = now - this.#dayStartMs!;
-    if (elapsed >= this.#pauseTime) {
-      this.#beginDay(now);
-      elapsed = 0;
-    }
-    const stageDuration = this.#pauseTime / DAY_STAGE_COUNT;
-    const stage = Math.min(DAY_STAGE_COUNT - 1, Math.floor(elapsed / stageDuration));
-    if (stage !== this.#currentStage) {
-      this.#currentStage = stage;
-      this.#applyStage(stage, now, stageDuration);
-    }
-    this.#renderer.tick(now);
+    this.#stepWalkers(simulationTimeDelta);
+    this.#market.tick(this.#now, this.#calculateEquilibriumPrice());
+    this.#reactivateAgents();
+    this.#resolveTrades();
+    this.#detectEncounters();
+    this.#updateAnalytics();
+    this.#renderer.draw(
+      this.#toViews(this.#consumers),
+      this.#toViews(this.#producers),
+      now,
+    );
+
     this.#rafId = requestAnimationFrame(this.#frame);
   };
 
-  #beginDay(now: number): void {
-    this.#market.setPopulation(this.#consumerCount, this.#supplierCount);
-    this.#renderer.setPopulation(this.#consumerCount, this.#supplierCount);
-    this.#dayResult = this.#market.step();
-    this.#updateCharts(this.#dayResult);
-    this.#dayStartMs = now;
-    this.#currentStage = -1;
-  }
-
-  #applyStage(stage: number, now: number, stageDuration: number): void {
-    if (this.#dayResult === null) return;
-    switch (stage) {
-      case DayStage.Scatter:
-        this.#renderer.scatterAll(now, stageDuration);
-        break;
-      case DayStage.GatherFirstWave:
-        this.#renderer.gatherToSuppliers(this.#dayResult.deals, 1, now, stageDuration);
-        break;
-      case DayStage.GatherSecondWave:
-        this.#renderer.gatherToSuppliers(this.#dayResult.deals, 2, now, stageDuration);
-        break;
-      case DayStage.SendHome:
-        this.#renderer.sendHome(now, stageDuration);
-        break;
+  #stepWalkers(simulationTimeDelta: number): void {
+    const width = this.#renderer.width;
+    const height = this.#renderer.height;
+    for (const agent of this.#consumers) {
+      agent.walker.step(simulationTimeDelta, width, height);
+    }
+    for (const agent of this.#producers) {
+      agent.walker.step(simulationTimeDelta, width, height);
     }
   }
 
-  #updateCharts(result: DayResult): void {
-    this.#curveChart.render(result.curveData);
-    this.#pushEquilibrium(result.deals.map((deal) => deal.price));
-    this.#equilibriumChart.render(this.#equilibriumHistory);
-    this.#surplusChart.render(result.consumerSurplus, result.producerSurplus);
+  #reactivateAgents(): void {
+    for (const agent of this.#consumers) {
+      if (agent.reactivateIfNeeded(this.#now)) {
+        this.#market.activateConsumer(agent.individual);
+      }
+    }
+    for (const agent of this.#producers) {
+      if (agent.reactivateIfNeeded(this.#now)) {
+        this.#market.activateProducer(agent.individual);
+      }
+    }
   }
 
-  #pushEquilibrium(dealPrices: number[]): void {
-    const day = this.#equilibriumHistory.length + 1;
-    let price: number;
-    if (dealPrices.length > 0) {
-      price = MathUtils.median(dealPrices);
-    } else if (this.#equilibriumHistory.length === 0) {
-      price = INITIAL_EQUILIBRIUM;
-    } else {
-      price = this.#equilibriumHistory[this.#equilibriumHistory.length - 1][1];
+  #resolveTrades(): void {
+    let kept = 0;
+    for (const trade of this.#trades) {
+      if (this.#now < trade.completeAt) {
+        this.#trades[kept++] = trade;
+        continue;
+      }
+      const { consumer, producer, outcome } = trade;
+      consumer.unfreeze();
+      producer.unfreeze();
+      if (outcome.dealt) {
+        consumer.leaveMarket(this.#now);
+        producer.leaveMarket(this.#now);
+        this.#deals.push({
+          t: this.#now,
+          consumerSurplus: outcome.consumerSurplus,
+          producerSurplus: outcome.producerSurplus,
+        });
+        this.#equilibriumPricesChunks.push(outcome.price);
+      } else {
+        consumer.lock(this.#now);
+        producer.lock(this.#now);
+      }
     }
-    this.#equilibriumHistory.push([day, price]);
+    this.#trades.length = kept;
+  }
+
+  #detectEncounters(): void {
+    const radiusSq = ENCOUNTER_RADIUS * ENCOUNTER_RADIUS;
+    for (const consumer of this.#consumers) {
+      if (!consumer.isAvailable(this.#now)) continue;
+      const cx = consumer.walker.x;
+      const cy = consumer.walker.y;
+      for (const producer of this.#producers) {
+        if (!producer.isAvailable(this.#now)) continue;
+        const dx = cx - producer.walker.x;
+        const dy = cy - producer.walker.y;
+        if (dx * dx + dy * dy > radiusSq) continue;
+        consumer.freeze();
+        producer.freeze();
+        this.#trades.push({
+          consumer,
+          producer,
+          outcome: this.#market.trade(consumer.individual, producer.individual),
+          completeAt: this.#now + TRADE_FREEZE_MS,
+        });
+        break;
+      }
+    }
+  }
+
+  #updateAnalytics(): void {
+    const cutoff = this.#now - WINDOW_MS;
+    let kept = 0;
+    for (const deal of this.#deals) {
+      if (deal.t >= cutoff) this.#deals[kept++] = deal;
+    }
+    this.#deals.length = kept;
+
+    if (this.#now - this.#lastChartMs >= CHART_REFRESH_MS) {
+      this.#lastChartMs = this.#now;
+      let consumerSurplus = 0;
+      let producerSurplus = 0;
+      for (const deal of this.#deals) {
+        consumerSurplus += deal.consumerSurplus;
+        producerSurplus += deal.producerSurplus;
+      }
+      this.#surplusChart.render(consumerSurplus, producerSurplus);
+      this.#curveChart.render(this.#market.curveData());
+    }
+
+    let equilibriumChanged = false;
+    while (this.#now >= this.#nextEquilibriumBinAt) {
+      const price = this.#calculateEquilibriumPrice();
+      this.#equilibriumHistory.push([
+        Math.round(this.#nextEquilibriumBinAt / 100) / 10,
+        price,
+      ]);
+      if (this.#equilibriumHistory.length > EQUILIBRIUM_HISTORY_MAX) {
+        this.#equilibriumHistory.shift();
+      }
+      this.#equilibriumPricesChunks.length = 0;
+      this.#nextEquilibriumBinAt += WINDOW_MS;
+      equilibriumChanged = true;
+    }
+    if (equilibriumChanged) this.#equilibriumChart.render(this.#equilibriumHistory);
+  }
+
+  #calculateEquilibriumPrice(): number | null {
+    return this.#equilibriumPricesChunks.length > 0
+      ? MathUtils.median(this.#equilibriumPricesChunks)
+      : null;
+  }
+
+  #toViews(agents: readonly Agent<Individual>[]): AgentView[] {
+    return agents.map((agent) => ({
+      x: agent.walker.x,
+      y: agent.walker.y,
+      active: agent.individual.active,
+      frozen: agent.walker.frozen,
+    }));
+  }
+
+  #scatterWalkers(): void {
+    for (const agent of this.#consumers) this.#placeWalker(agent);
+    for (const agent of this.#producers) this.#placeWalker(agent);
+  }
+
+  #placeWalker(agent: Agent<Individual>): void {
+    const { x, y } = this.#spawnPosition();
+    agent.walker.x = x;
+    agent.walker.y = y;
+  }
+
+  #syncAgents<T extends Individual>(
+    agents: Agent<T>[],
+    individuals: readonly T[],
+  ): void {
+    while (agents.length < individuals.length) {
+      const { x, y } = this.#spawnPosition();
+      agents.push(new Agent(individuals[agents.length], new Walker(x, y)));
+    }
+    if (agents.length > individuals.length) agents.length = individuals.length;
+  }
+
+  #pruneTrades(consumers: readonly Consumer[], producers: readonly Producer[]): void {
+    const consumerSurvivors = new Set<Consumer>(consumers);
+    const producerSurvivors = new Set<Producer>(producers);
+    let kept = 0;
+    for (const trade of this.#trades) {
+      const consumerStays = consumerSurvivors.has(trade.consumer.individual);
+      const producerStays = producerSurvivors.has(trade.producer.individual);
+      if (consumerStays && producerStays) {
+        this.#trades[kept++] = trade;
+        continue;
+      }
+      if (consumerStays) trade.consumer.unfreeze();
+      if (producerStays) trade.producer.unfreeze();
+    }
+    this.#trades.length = kept;
+  }
+
+  #spawnPosition(): { x: number; y: number } {
+    const width = Math.max(NODE_SIZE, this.#renderer.width);
+    const height = Math.max(NODE_SIZE, this.#renderer.height);
+    return {
+      x: NODE_RADIUS + Math.random() * (width - NODE_SIZE),
+      y: NODE_RADIUS + Math.random() * (height - NODE_SIZE),
+    };
   }
 }

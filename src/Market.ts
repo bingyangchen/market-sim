@@ -1,148 +1,133 @@
-import { Consumer, Supplier } from "./Individual";
-import { MathUtils } from "./MathUtils";
-
-export type MatchPhase = 1 | 2;
-
-export interface Deal {
-  consumerId: number;
-  supplierId: number;
-  phase: MatchPhase;
-  price: number;
-}
+import { Consumer, type NodeInfo, Producer, type Role } from "./Individual";
 
 export interface CurvePoint {
   quantity: number;
-  bid: number;
-  ask: number;
-  maxPayable: number;
-  minSellable: number;
+  bid: number | null;
+  ask: number | null;
+  maxPayable: number | null;
+  minSellable: number | null;
 }
 
-export interface DayResult {
-  deals: Deal[];
+export interface TradeOutcome {
+  dealt: boolean;
+  price: number;
   consumerSurplus: number;
   producerSurplus: number;
-  curveData: CurvePoint[];
 }
 
-interface DayAccumulator {
-  deals: Deal[];
-  consumerSurplus: number;
-  producerSurplus: number;
+const NO_DEAL: TradeOutcome = {
+  dealt: false,
+  price: 0,
+  consumerSurplus: 0,
+  producerSurplus: 0,
+};
+
+export interface Population {
+  consumers: readonly Consumer[];
+  producers: readonly Producer[];
 }
 
 export class Market {
-  readonly #equilibrium: number;
+  readonly #averageConsumerValue: number;
+  readonly #averageProducerCost: number;
   #consumers: Consumer[];
-  #suppliers: Supplier[];
+  #producers: Producer[];
+  #now = 0;
+  #equilibriumPrice: number;
 
-  public constructor(initialEquilibrium: number) {
-    this.#equilibrium = initialEquilibrium;
+  public constructor(averageConsumerValue: number, averageProducerCost: number) {
+    this.#averageConsumerValue = averageConsumerValue;
+    this.#averageProducerCost = averageProducerCost;
+    this.#equilibriumPrice = Market.theoreticalEquilibrium(
+      averageConsumerValue,
+      averageProducerCost,
+    );
     this.#consumers = [];
-    this.#suppliers = [];
+    this.#producers = [];
   }
 
-  public setPopulation(consumerCount: number, supplierCount: number): void {
-    while (this.#consumers.length < consumerCount) {
-      this.#consumers.push(new Consumer(this.#consumers.length, this.#generatePrice()));
-    }
-    this.#consumers.length = consumerCount;
-    while (this.#suppliers.length < supplierCount) {
-      this.#suppliers.push(new Supplier(this.#suppliers.length, this.#generatePrice()));
-    }
-    this.#suppliers.length = supplierCount;
-  }
-
-  public step(): DayResult {
-    for (const consumer of this.#consumers) consumer.dealt = false;
-    for (const supplier of this.#suppliers) supplier.dealt = false;
-
-    const curveData = this.#buildCurveData();
-    const acc: DayAccumulator = { deals: [], consumerSurplus: 0, producerSurplus: 0 };
-
-    // Phase 1: match every consumer against every supplier.
-    this.#match(1, this.#consumers, this.#suppliers, acc);
-
-    // Phase 2: leftovers get one more try against other leftovers.
-    const undealtConsumers = this.#consumers.filter((consumer) => !consumer.dealt);
-    const undealtSuppliers = this.#suppliers.filter((supplier) => !supplier.dealt);
-    this.#match(2, undealtConsumers, undealtSuppliers, acc);
-
-    // Learning: deals raise aggressiveness, misses lower it.
-    this.#consumers.forEach((consumer) => {
-      if (!consumer.dealt) consumer.failedToDeal();
-    });
-    this.#suppliers.forEach((supplier) => {
-      if (!supplier.dealt) supplier.failedToDeal();
-    });
-
-    // Re-price for the next day using the updated aggressiveness.
-    this.#consumers.forEach((consumer) => consumer.bid());
-    this.#suppliers.forEach((supplier) => supplier.ask());
-
-    return {
-      deals: acc.deals,
-      consumerSurplus: acc.consumerSurplus,
-      producerSurplus: acc.producerSurplus,
-      curveData,
-    };
-  }
-
-  #generatePrice(): number {
-    return Math.min(
-      this.#equilibrium * 2,
-      Math.max(1, MathUtils.normalSample(this.#equilibrium, this.#equilibrium / 2)),
+  public static theoreticalEquilibrium(
+    averageConsumerValue: number,
+    averageProducerCost: number,
+  ): number {
+    return (
+      (2 * averageConsumerValue * averageProducerCost) /
+      (averageConsumerValue + averageProducerCost)
     );
   }
 
-  #match(
-    phase: MatchPhase,
-    consumers: readonly Consumer[],
-    suppliers: readonly Supplier[],
-    acc: DayAccumulator,
-  ): void {
-    const shuffledConsumers = MathUtils.shuffleArray([...consumers]);
-    const availableSuppliers = MathUtils.shuffleArray([...suppliers]);
+  public setPopulation(consumerCount: number, producerCount: number): Population {
+    while (this.#consumers.length < consumerCount) {
+      const consumer = new Consumer(this.#consumers.length, this.#averageConsumerValue);
+      this.activateConsumer(consumer);
+      this.#consumers.push(consumer);
+    }
+    this.#consumers.length = consumerCount;
+    while (this.#producers.length < producerCount) {
+      const producer = new Producer(this.#producers.length, this.#averageProducerCost);
+      this.activateProducer(producer);
+      this.#producers.push(producer);
+    }
+    this.#producers.length = producerCount;
+    return { consumers: [...this.#consumers], producers: [...this.#producers] };
+  }
 
-    for (const consumer of shuffledConsumers) {
-      const supplierIndex = availableSuppliers.findIndex(
-        (supplier) => consumer.bidPrice >= supplier.askPrice,
-      );
-      if (supplierIndex === -1) continue;
-
-      const [supplier] = availableSuppliers.splice(supplierIndex, 1);
-      consumer.deal();
-      supplier.deal();
-      const price = (consumer.bidPrice + supplier.askPrice) / 2;
-      acc.deals.push({
-        consumerId: consumer.id,
-        supplierId: supplier.id,
-        phase,
-        price,
-      });
-      acc.consumerSurplus += consumer.maxPayable - price;
-      acc.producerSurplus += price - supplier.minSellable;
+  public tick(now: number, equilibriumPrice: number | null): void {
+    this.#now = now;
+    if (equilibriumPrice !== null) this.#equilibriumPrice = equilibriumPrice;
+    for (const consumer of this.#consumers) {
+      consumer.updateOffer(now, this.#equilibriumPrice);
+    }
+    for (const producer of this.#producers) {
+      producer.updateOffer(now, this.#equilibriumPrice);
     }
   }
 
-  #buildCurveData(): CurvePoint[] {
-    const bids = this.#consumers.map((c) => c.bidPrice).sort((a, b) => b - a);
-    const asks = this.#suppliers.map((s) => s.askPrice).sort((a, b) => a - b);
-    const payables = this.#consumers.map((c) => c.maxPayable).sort((a, b) => b - a);
-    const sellables = this.#suppliers.map((s) => s.minSellable).sort((a, b) => a - b);
-    const at = (values: number[], index: number): number =>
-      values[Math.min(index, values.length - 1)];
+  public trade(consumer: Consumer, producer: Producer): TradeOutcome {
+    if (consumer.bidPrice < producer.askPrice) return NO_DEAL;
+
+    const price = (consumer.bidPrice + producer.askPrice) / 2;
+    return {
+      dealt: true,
+      price,
+      consumerSurplus: consumer.maxPayable - price,
+      producerSurplus: price - producer.minSellable,
+    };
+  }
+
+  public describe(role: Role, id: number): NodeInfo | null {
+    const individual = role === "consumer" ? this.#consumers[id] : this.#producers[id];
+    return individual?.describe() ?? null;
+  }
+
+  public curveData(): CurvePoint[] {
+    const activeConsumers = this.#consumers.filter((c) => c.active);
+    const activeProducers = this.#producers.filter((s) => s.active);
+    const bids = activeConsumers.map((c) => c.bidPrice).sort((a, b) => b - a);
+    const asks = activeProducers.map((s) => s.askPrice).sort((a, b) => a - b);
+    const payables = activeConsumers.map((c) => c.maxPayable).sort((a, b) => b - a);
+    const sellables = activeProducers.map((s) => s.minSellable).sort((a, b) => a - b);
+    const at = (values: number[], index: number): number | null =>
+      index < values.length ? values[index] : null;
     const points: CurvePoint[] = [];
     const quantityCount = Math.max(bids.length, asks.length);
-    for (let quantity = 0; quantity < quantityCount; quantity++) {
+    for (let i = 0; i < quantityCount; i++) {
       points.push({
-        quantity,
-        bid: at(bids, quantity),
-        ask: at(asks, quantity),
-        maxPayable: at(payables, quantity),
-        minSellable: at(sellables, quantity),
+        quantity: i,
+        bid: at(bids, i),
+        ask: at(asks, i),
+        maxPayable: at(payables, i),
+        minSellable: at(sellables, i),
       });
     }
     return points;
+  }
+
+  public activateConsumer(consumer: Consumer): void {
+    consumer.enterMarket(this.#now, this.#equilibriumPrice);
+  }
+
+  public activateProducer(producer: Producer): void {
+    producer.enterMarket(this.#now, this.#equilibriumPrice);
   }
 }

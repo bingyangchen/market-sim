@@ -48,11 +48,11 @@ const INK_SOFT = "#9aa6b2";
 const HAIRLINE = "#edf0f4";
 const AXIS_LINE = "#cbd3dc";
 const CONSUMER = "#4c8bf5";
-const SUPPLIER = "#de5246";
+const PRODUCER = "#de5246";
 const PRICE = "#7b68ee";
 
 echarts.registerTheme("marketsim", {
-  color: [CONSUMER, SUPPLIER, PRICE],
+  color: [CONSUMER, PRODUCER, PRICE],
   backgroundColor: "transparent",
   textStyle: { fontFamily: FONT },
   title: { textStyle: { color: INK, fontSize: 13, fontWeight: 600 } },
@@ -98,9 +98,12 @@ function vGradient(top: string, bottom: string) {
   ]);
 }
 
-const EQ_AREA_FILL = vGradient("rgba(123,104,238,0.20)", "rgba(123,104,238,0.01)");
+const EQUILIBRIUM_AREA_FILL = vGradient(
+  "rgba(123,104,238,0.20)",
+  "rgba(123,104,238,0.01)",
+);
 const CONSUMER_BAR_FILL = vGradient("rgba(76,139,245,1)", "rgba(76,139,245,0.5)");
-const SUPPLIER_BAR_FILL = vGradient("rgba(222,82,70,1)", "rgba(222,82,70,0.5)");
+const PRODUCER_BAR_FILL = vGradient("rgba(222,82,70,1)", "rgba(222,82,70,0.5)");
 
 abstract class Chart {
   readonly #element: HTMLElement;
@@ -159,14 +162,14 @@ abstract class Chart {
 }
 
 export class EquilibriumHistoryLineChart extends Chart {
-  readonly #equilibrium: number;
+  readonly #equilibriumPrice: number;
 
-  public constructor(element: HTMLElement, equilibrium: number) {
+  public constructor(element: HTMLElement, equilibriumPrice: number) {
     super(element);
-    this.#equilibrium = equilibrium;
+    this.#equilibriumPrice = equilibriumPrice;
   }
 
-  public render(data: number[][]): void {
+  public render(data: (number | null)[][]): void {
     this.update(() => ({ series: [{ type: "line", data }] }));
   }
 
@@ -182,32 +185,38 @@ export class EquilibriumHistoryLineChart extends Chart {
       },
       xAxis: {
         type: "value",
-        name: "Day",
+        name: "t (s)",
         nameLocation: "end",
         nameGap: 8,
         nameTextStyle: { color: INK_SOFT, fontSize: 11 },
-        minInterval: 1,
         splitLine: { show: false },
       },
-      yAxis: { type: "value", scale: true },
+      yAxis: {
+        type: "value",
+        scale: true,
+        min: (value: { min: number }) =>
+          Math.floor(Math.min(value.min, this.#equilibriumPrice)),
+        max: (value: { max: number }) =>
+          Math.ceil(Math.max(value.max, this.#equilibriumPrice)),
+      },
       series: [
         {
           type: "line",
           name: "Mkt. Eq.",
           data: [],
           showSymbol: false,
-          sampling: "lttb",
+          connectNulls: false,
           lineStyle: { width: 2.4, color: PRICE },
           itemStyle: { color: PRICE },
-          areaStyle: { color: EQ_AREA_FILL },
+          areaStyle: { color: EQUILIBRIUM_AREA_FILL },
           emphasis: { disabled: true },
           markLine: {
             silent: true,
             symbol: "none",
-            data: [{ yAxis: this.#equilibrium }],
+            data: [{ yAxis: this.#equilibriumPrice }],
             lineStyle: { color: AXIS_LINE, width: 1.2, type: "dashed" },
             label: {
-              formatter: `Eq ${this.#equilibrium}`,
+              formatter: `Eq. P*: ${this.#equilibriumPrice.toFixed(1)}`,
               position: "insideEndTop",
               color: INK_SOFT,
               fontSize: 10,
@@ -220,11 +229,8 @@ export class EquilibriumHistoryLineChart extends Chart {
 }
 
 export class SupplyDemandCurve extends Chart {
-  readonly #equilibrium: number;
-
-  public constructor(element: HTMLElement, equilibrium: number) {
+  public constructor(element: HTMLElement) {
     super(element);
-    this.#equilibrium = equilibrium;
   }
 
   public render(curveData: CurvePoint[]): void {
@@ -275,13 +281,12 @@ export class SupplyDemandCurve extends Chart {
         nameGap: 6,
         nameTextStyle: { color: INK_SOFT, fontSize: 11 },
         min: 0,
-        max: this.#equilibrium * 2,
       },
       series: [
         SupplyDemandCurve.#buildCurveLine("Bid", [], CONSUMER, false),
-        SupplyDemandCurve.#buildCurveLine("Ask", [], SUPPLIER, false),
+        SupplyDemandCurve.#buildCurveLine("Ask", [], PRODUCER, false),
         SupplyDemandCurve.#buildCurveLine("Max payable", [], CONSUMER, true),
-        SupplyDemandCurve.#buildCurveLine("Min sellable", [], SUPPLIER, true),
+        SupplyDemandCurve.#buildCurveLine("Min sellable", [], PRODUCER, true),
       ],
     };
   }
@@ -321,7 +326,7 @@ export class SurplusBarChart extends Chart {
             },
             {
               value: Math.round(producerSurplus),
-              itemStyle: { color: SUPPLIER_BAR_FILL },
+              itemStyle: { color: PRODUCER_BAR_FILL },
             },
           ],
         },

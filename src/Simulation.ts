@@ -23,12 +23,58 @@ const EQUILIBRIUM_HISTORY_MAX = 600;
 
 type EquilibriumPoint = [seconds: number, price: number | null];
 
-interface AgentRuntime<T extends Individual> {
-  individual: T;
-  walker: Walker;
-  trading: boolean;
-  reactivateAt: number;
-  lockUntil: number;
+class AgentRuntime<T extends Individual> {
+  public readonly individual: T;
+  public readonly walker: Walker;
+  #trading = false;
+  #lockUntil = 0;
+  #reactivateAt = 0;
+
+  public constructor(individual: T, walker: Walker) {
+    this.individual = individual;
+    this.walker = walker;
+  }
+
+  public get trading(): boolean {
+    return this.#trading;
+  }
+
+  public isAvailable(now: number): boolean {
+    return !this.#trading && now >= this.#lockUntil;
+  }
+
+  public freeze(): void {
+    this.#trading = true;
+    this.walker.frozen = true;
+  }
+
+  public release(now: number): void {
+    this.#trading = false;
+    this.walker.frozen = false;
+    this.#lockUntil = now + ENCOUNTER_LOCK_MS;
+  }
+
+  public scheduleReactivation(now: number): void {
+    this.#reactivateAt = now + COOLDOWN_MS;
+  }
+
+  public consumeDueReactivation(now: number): boolean {
+    if (this.#reactivateAt === 0 || now < this.#reactivateAt) return false;
+    this.#reactivateAt = 0;
+    return true;
+  }
+
+  public endTrade(): void {
+    this.#trading = false;
+    this.walker.frozen = false;
+  }
+
+  public reset(): void {
+    this.#trading = false;
+    this.#lockUntil = 0;
+    this.#reactivateAt = 0;
+    this.walker.frozen = false;
+  }
 }
 
 interface ActiveTrade {
@@ -152,15 +198,13 @@ export class SimulationController {
 
   #processReactivations(): void {
     for (const runtime of this.#consumers) {
-      if (runtime.reactivateAt !== 0 && this.#simNow >= runtime.reactivateAt) {
-        this.#market.replenishConsumer(runtime.individual);
-        runtime.reactivateAt = 0;
+      if (runtime.consumeDueReactivation(this.#simNow)) {
+        this.#market.activateConsumer(runtime.individual);
       }
     }
     for (const runtime of this.#producers) {
-      if (runtime.reactivateAt !== 0 && this.#simNow >= runtime.reactivateAt) {
-        this.#market.replenishProducer(runtime.individual);
-        runtime.reactivateAt = 0;
+      if (runtime.consumeDueReactivation(this.#simNow)) {
+        this.#market.activateProducer(runtime.individual);
       }
     }
   }
@@ -177,11 +221,11 @@ export class SimulationController {
         consumer.individual,
         producer.individual,
       );
-      this.#release(consumer);
-      this.#release(producer);
+      consumer.release(this.#simNow);
+      producer.release(this.#simNow);
       if (outcome.dealt) {
-        consumer.reactivateAt = this.#simNow + COOLDOWN_MS;
-        producer.reactivateAt = this.#simNow + COOLDOWN_MS;
+        consumer.scheduleReactivation(this.#simNow);
+        producer.scheduleReactivation(this.#simNow);
         this.#deals.push({
           t: this.#simNow,
           consumerSurplus: outcome.consumerSurplus,
@@ -193,25 +237,23 @@ export class SimulationController {
     this.#trades.length = kept;
   }
 
-  #release(runtime: AgentRuntime<Individual>): void {
-    runtime.trading = false;
-    runtime.walker.frozen = false;
-    runtime.lockUntil = this.#simNow + ENCOUNTER_LOCK_MS;
-  }
-
   #detectEncounters(): void {
     const radiusSq = ENCOUNTER_RADIUS * ENCOUNTER_RADIUS;
     for (const consumer of this.#consumers) {
-      if (!this.#available(consumer) || !consumer.individual.active) continue;
+      if (!consumer.isAvailable(this.#simNow) || !consumer.individual.active) {
+        continue;
+      }
       const cx = consumer.walker.x;
       const cy = consumer.walker.y;
       for (const producer of this.#producers) {
-        if (!this.#available(producer) || !producer.individual.active) continue;
+        if (!producer.isAvailable(this.#simNow) || !producer.individual.active) {
+          continue;
+        }
         const dx = cx - producer.walker.x;
         const dy = cy - producer.walker.y;
         if (dx * dx + dy * dy > radiusSq) continue;
-        this.#freeze(consumer);
-        this.#freeze(producer);
+        consumer.freeze();
+        producer.freeze();
         this.#trades.push({
           consumer,
           producer,
@@ -220,15 +262,6 @@ export class SimulationController {
         break;
       }
     }
-  }
-
-  #available(runtime: AgentRuntime<Individual>): boolean {
-    return !runtime.trading && this.#simNow >= runtime.lockUntil;
-  }
-
-  #freeze(runtime: AgentRuntime<Individual>): void {
-    runtime.trading = true;
-    runtime.walker.frozen = true;
   }
 
   #updateAnalytics(): void {
@@ -298,10 +331,7 @@ export class SimulationController {
     const pos = this.#spawnPosition();
     runtime.walker.x = pos.x;
     runtime.walker.y = pos.y;
-    runtime.walker.frozen = false;
-    runtime.trading = false;
-    runtime.lockUntil = 0;
-    runtime.reactivateAt = 0;
+    runtime.reset();
   }
 
   #syncRuntime<T extends Individual>(
@@ -310,21 +340,14 @@ export class SimulationController {
   ): void {
     while (runtimes.length < individuals.length) {
       const pos = this.#spawnPosition();
-      runtimes.push({
-        individual: individuals[runtimes.length],
-        walker: new Walker(pos.x, pos.y),
-        trading: false,
-        reactivateAt: 0,
-        lockUntil: 0,
-      });
+      runtimes.push(
+        new AgentRuntime(individuals[runtimes.length], new Walker(pos.x, pos.y)),
+      );
     }
     if (runtimes.length > individuals.length) {
       runtimes.length = individuals.length;
     }
-    for (const runtime of runtimes) {
-      runtime.trading = false;
-      runtime.walker.frozen = false;
-    }
+    for (const runtime of runtimes) runtime.endTrade();
   }
 
   #spawnPosition(): { x: number; y: number } {

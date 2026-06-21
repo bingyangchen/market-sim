@@ -48,13 +48,13 @@ export class Market {
   public setPopulation(consumerCount: number, producerCount: number): Population {
     while (this.#consumers.length < consumerCount) {
       const consumer = new Consumer(this.#consumers.length, this.#generatePrice());
-      this.#enterConsumer(consumer);
+      this.activateConsumer(consumer);
       this.#consumers.push(consumer);
     }
     this.#consumers.length = consumerCount;
     while (this.#producers.length < producerCount) {
       const producer = new Producer(this.#producers.length, this.#generatePrice());
-      this.#enterProducer(producer);
+      this.activateProducer(producer);
       this.#producers.push(producer);
     }
     this.#producers.length = producerCount;
@@ -87,14 +87,6 @@ export class Market {
     return outcome;
   }
 
-  public replenishConsumer(consumer: Consumer): void {
-    this.#enterConsumer(consumer);
-  }
-
-  public replenishProducer(producer: Producer): void {
-    this.#enterProducer(producer);
-  }
-
   public describe(role: Role, id: number): NodeInfo | null {
     const individual = role === "consumer" ? this.#consumers[id] : this.#producers[id];
     return individual?.describe() ?? null;
@@ -123,7 +115,7 @@ export class Market {
     return points;
   }
 
-  #enterConsumer(consumer: Consumer): void {
+  public activateConsumer(consumer: Consumer): void {
     const opening = MathUtils.clamp(
       this.#equilibriumPrice * (1 - OPENING_MARGIN),
       MIN_PRICE,
@@ -132,7 +124,7 @@ export class Market {
     consumer.enterMarket(this.#now, opening);
   }
 
-  #enterProducer(producer: Producer): void {
+  public activateProducer(producer: Producer): void {
     const opening = MathUtils.clamp(
       this.#equilibriumPrice * (1 + OPENING_MARGIN),
       producer.minSellable,

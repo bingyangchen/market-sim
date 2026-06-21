@@ -42,11 +42,11 @@ class Agent<T extends Individual> {
     return this.individual.active && !this.isTrading && now >= this.#unlockAt;
   }
 
-  public freeze(): void {
+  public startTrade(): void {
     this.walker.frozen = true;
   }
 
-  public unfreeze(): void {
+  public completeTrade(): void {
     this.walker.frozen = false;
   }
 
@@ -68,7 +68,7 @@ class Agent<T extends Individual> {
 interface ActiveTrade {
   consumer: Agent<Consumer>;
   producer: Agent<Producer>;
-  unfreezeAt: number;
+  completeAt: number;
 }
 
 interface DealRecord {
@@ -200,7 +200,7 @@ export class SimulationController {
   #resolveTrades(): void {
     let kept = 0;
     for (const trade of this.#trades) {
-      if (this.#simNow < trade.unfreezeAt) {
+      if (this.#simNow < trade.completeAt) {
         this.#trades[kept++] = trade;
         continue;
       }
@@ -209,8 +209,8 @@ export class SimulationController {
         consumer.individual,
         producer.individual,
       );
-      consumer.unfreeze();
-      producer.unfreeze();
+      consumer.completeTrade();
+      producer.completeTrade();
       if (outcome.dealt) {
         consumer.scheduleReactivation(this.#simNow);
         producer.scheduleReactivation(this.#simNow);
@@ -239,12 +239,12 @@ export class SimulationController {
         const dx = cx - producer.walker.x;
         const dy = cy - producer.walker.y;
         if (dx * dx + dy * dy > radiusSq) continue;
-        consumer.freeze();
-        producer.freeze();
+        consumer.startTrade();
+        producer.startTrade();
         this.#trades.push({
           consumer,
           producer,
-          unfreezeAt: this.#simNow + TRADE_FREEZE_MS,
+          completeAt: this.#simNow + TRADE_FREEZE_MS,
         });
         break;
       }
@@ -342,8 +342,8 @@ export class SimulationController {
         this.#trades[kept++] = trade;
         continue;
       }
-      if (consumerStays) trade.consumer.unfreeze();
-      if (producerStays) trade.producer.unfreeze();
+      if (consumerStays) trade.consumer.completeTrade();
+      if (producerStays) trade.producer.completeTrade();
     }
     this.#trades.length = kept;
   }

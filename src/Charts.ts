@@ -162,11 +162,11 @@ abstract class Chart {
 }
 
 export class EquilibriumHistoryLineChart extends Chart {
-  readonly #averageCost: number;
+  readonly #equilibriumPrice: number;
 
-  public constructor(element: HTMLElement, avarageCost: number) {
+  public constructor(element: HTMLElement, equilibriumPrice: number) {
     super(element);
-    this.#averageCost = avarageCost;
+    this.#equilibriumPrice = equilibriumPrice;
   }
 
   public render(data: (number | null)[][]): void {
@@ -191,7 +191,14 @@ export class EquilibriumHistoryLineChart extends Chart {
         nameTextStyle: { color: INK_SOFT, fontSize: 11 },
         splitLine: { show: false },
       },
-      yAxis: { type: "value", scale: true },
+      yAxis: {
+        type: "value",
+        scale: true,
+        min: (value: { min: number }) =>
+          Math.floor(Math.min(value.min, this.#equilibriumPrice)),
+        max: (value: { max: number }) =>
+          Math.ceil(Math.max(value.max, this.#equilibriumPrice)),
+      },
       series: [
         {
           type: "line",
@@ -206,10 +213,10 @@ export class EquilibriumHistoryLineChart extends Chart {
           markLine: {
             silent: true,
             symbol: "none",
-            data: [{ yAxis: this.#averageCost }],
+            data: [{ yAxis: this.#equilibriumPrice }],
             lineStyle: { color: AXIS_LINE, width: 1.2, type: "dashed" },
             label: {
-              formatter: `Avg. Cost: ${this.#averageCost}`,
+              formatter: `Eq. P*: ${this.#equilibriumPrice.toFixed(1)}`,
               position: "insideEndTop",
               color: INK_SOFT,
               fontSize: 10,

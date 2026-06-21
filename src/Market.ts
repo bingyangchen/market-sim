@@ -28,22 +28,37 @@ export interface Population {
 }
 
 export class Market {
+  readonly #averageConsumerValue: number;
   readonly #averageProducerCost: number;
   #consumers: Consumer[];
   #producers: Producer[];
   #now = 0;
   #equilibriumPrice: number;
 
-  public constructor(averageProducerCost: number) {
+  public constructor(averageConsumerValue: number, averageProducerCost: number) {
+    this.#averageConsumerValue = averageConsumerValue;
     this.#averageProducerCost = averageProducerCost;
-    this.#equilibriumPrice = averageProducerCost;
+    this.#equilibriumPrice = Market.theoreticalEquilibrium(
+      averageConsumerValue,
+      averageProducerCost,
+    );
     this.#consumers = [];
     this.#producers = [];
   }
 
+  public static theoreticalEquilibrium(
+    averageConsumerValue: number,
+    averageProducerCost: number,
+  ): number {
+    return (
+      (2 * averageConsumerValue * averageProducerCost) /
+      (averageConsumerValue + averageProducerCost)
+    );
+  }
+
   public setPopulation(consumerCount: number, producerCount: number): Population {
     while (this.#consumers.length < consumerCount) {
-      const consumer = new Consumer(this.#consumers.length, this.#averageProducerCost);
+      const consumer = new Consumer(this.#consumers.length, this.#averageConsumerValue);
       this.activateConsumer(consumer);
       this.#consumers.push(consumer);
     }

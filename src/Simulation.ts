@@ -11,7 +11,8 @@ import { NODE_RADIUS, NODE_SIZE } from "./NodeSprites";
 import { type AgentView, CanvasRenderer } from "./Renderer";
 import { Walker } from "./Walker";
 
-const AVERAGE_PRODUCER_COST = 100;
+const AVERAGE_CONSUMER_VALUE = 100 * 1.1;
+const AVERAGE_PRODUCER_COST = 100 / 1.1;
 const MAX_FRAME_MS = 50;
 const TRADE_FREEZE_MS = 600;
 const DEAL_FAIL_COOLDOWN_MS = 1000;
@@ -104,12 +105,12 @@ export class SimulationController {
     curveChart: HTMLElement,
     surplusChart: HTMLElement,
   ) {
-    this.#market = new Market(AVERAGE_PRODUCER_COST);
+    this.#market = new Market(AVERAGE_CONSUMER_VALUE, AVERAGE_PRODUCER_COST);
     this.#renderer = new CanvasRenderer(canvas);
     this.#canvas = canvas;
     this.#equilibriumChart = new EquilibriumHistoryLineChart(
       equilibriumChart,
-      AVERAGE_PRODUCER_COST,
+      Market.theoreticalEquilibrium(AVERAGE_CONSUMER_VALUE, AVERAGE_PRODUCER_COST),
     );
     this.#curveChart = new SupplyDemandCurve(curveChart);
     this.#surplusChart = new SurplusBarChart(surplusChart);

@@ -29,12 +29,12 @@ export abstract class Individual {
   #roundStart = 0;
 
   public readonly id: number;
-  protected averageProducerCost: number;
+  protected valuationMean: number;
   protected abstract readonly role: Role;
 
-  public constructor(id: number, averageProducerCost: number) {
+  public constructor(id: number, valuationMean: number) {
     this.id = id;
-    this.averageProducerCost = averageProducerCost;
+    this.valuationMean = valuationMean;
   }
 
   public enterMarket(now: number, marketPrice: number): void {
@@ -59,9 +59,9 @@ export abstract class Individual {
 
   protected generatePrice(): number {
     return MathUtils.clamp(
-      MathUtils.normalSample(this.averageProducerCost, this.averageProducerCost / 2),
+      MathUtils.normalSample(this.valuationMean, this.valuationMean / 2),
       1,
-      this.averageProducerCost * 2,
+      this.valuationMean * 2,
     );
   }
 }
@@ -70,8 +70,8 @@ export class Consumer extends Individual {
   protected readonly role = "consumer";
   readonly #maxPayable: number;
 
-  public constructor(id: number, averageProducerCost: number, maxPayable?: number) {
-    super(id, averageProducerCost);
+  public constructor(id: number, averageConsumerValue: number, maxPayable?: number) {
+    super(id, averageConsumerValue);
     this.#maxPayable = maxPayable ?? this.generatePrice();
   }
 

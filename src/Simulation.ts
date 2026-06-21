@@ -95,7 +95,7 @@ export class SimulationController {
   #timeScale = 1;
   #running = false;
   #rafId = 0;
-  #simNow = 0;
+  #now = 0;
   #lastFrameMs: number | null = null;
   #lastChartMs = 0;
   #nextEquilibriumBinAt = WINDOW_MS;
@@ -118,6 +118,10 @@ export class SimulationController {
     new NodeInspector(this.#canvas, this.#renderer, this.#market, () => this.#running);
   }
 
+  public set speed(multiplier: number) {
+    this.#timeScale = multiplier > 0 ? multiplier : 1;
+  }
+
   public setPopulation(consumerCount: number, producerCount: number): void {
     const { consumers, producers } = this.#market.setPopulation(
       consumerCount,
@@ -128,10 +132,6 @@ export class SimulationController {
     this.#syncAgents(this.#producers, producers);
   }
 
-  public set speed(multiplier: number) {
-    this.#timeScale = multiplier > 0 ? multiplier : 1;
-  }
-
   public start(): void {
     this.#renderer.resize();
     this.#scatterWalkers();
@@ -139,7 +139,7 @@ export class SimulationController {
     this.#binPrices.length = 0;
     this.#trades.length = 0;
     this.#equilibriumHistory.length = 0;
-    this.#simNow = 0;
+    this.#now = 0;
     this.#lastChartMs = 0;
     this.#nextEquilibriumBinAt = WINDOW_MS;
     this.#lastFrameMs = null;
@@ -161,13 +161,13 @@ export class SimulationController {
   readonly #frame = (now: number): void => {
     if (!this.#running) return;
     if (this.#lastFrameMs === null) this.#lastFrameMs = now;
-    const realDt = Math.min(MAX_FRAME_MS, now - this.#lastFrameMs);
+    const realTimeDelta = Math.min(MAX_FRAME_MS, now - this.#lastFrameMs);
     this.#lastFrameMs = now;
-    const simDt = realDt * this.#timeScale;
-    this.#simNow += simDt;
+    const simulationTimeDelta = realTimeDelta * this.#timeScale;
+    this.#now += simulationTimeDelta;
 
-    this.#stepWalkers(simDt);
-    this.#market.tick(this.#simNow, this.#calculateEquilibriumPrice());
+    this.#stepWalkers(simulationTimeDelta);
+    this.#market.tick(this.#now, this.#calculateEquilibriumPrice());
     this.#reactivateAgents();
     this.#resolveTrades();
     this.#detectEncounters();
@@ -177,21 +177,25 @@ export class SimulationController {
     this.#rafId = requestAnimationFrame(this.#frame);
   };
 
-  #stepWalkers(simDt: number): void {
+  #stepWalkers(simulationTimeDelta: number): void {
     const width = this.#renderer.width;
     const height = this.#renderer.height;
-    for (const agent of this.#consumers) agent.walker.step(simDt, width, height);
-    for (const agent of this.#producers) agent.walker.step(simDt, width, height);
+    for (const agent of this.#consumers) {
+      agent.walker.step(simulationTimeDelta, width, height);
+    }
+    for (const agent of this.#producers) {
+      agent.walker.step(simulationTimeDelta, width, height);
+    }
   }
 
   #reactivateAgents(): void {
     for (const agent of this.#consumers) {
-      if (agent.reactivateIfNeeded(this.#simNow)) {
+      if (agent.reactivateIfNeeded(this.#now)) {
         this.#market.activateConsumer(agent.individual);
       }
     }
     for (const agent of this.#producers) {
-      if (agent.reactivateIfNeeded(this.#simNow)) {
+      if (agent.reactivateIfNeeded(this.#now)) {
         this.#market.activateProducer(agent.individual);
       }
     }
@@ -200,7 +204,7 @@ export class SimulationController {
   #resolveTrades(): void {
     let kept = 0;
     for (const trade of this.#trades) {
-      if (this.#simNow < trade.completeAt) {
+      if (this.#now < trade.completeAt) {
         this.#trades[kept++] = trade;
         continue;
       }
@@ -212,17 +216,17 @@ export class SimulationController {
       consumer.completeTrade();
       producer.completeTrade();
       if (outcome.dealt) {
-        consumer.scheduleReactivation(this.#simNow);
-        producer.scheduleReactivation(this.#simNow);
+        consumer.scheduleReactivation(this.#now);
+        producer.scheduleReactivation(this.#now);
         this.#deals.push({
-          t: this.#simNow,
+          t: this.#now,
           consumerSurplus: outcome.consumerSurplus,
           producerSurplus: outcome.producerSurplus,
         });
         this.#binPrices.push(outcome.price);
       } else {
-        consumer.scheduleUnlock(this.#simNow);
-        producer.scheduleUnlock(this.#simNow);
+        consumer.scheduleUnlock(this.#now);
+        producer.scheduleUnlock(this.#now);
       }
     }
     this.#trades.length = kept;
@@ -231,11 +235,11 @@ export class SimulationController {
   #detectEncounters(): void {
     const radiusSq = ENCOUNTER_RADIUS * ENCOUNTER_RADIUS;
     for (const consumer of this.#consumers) {
-      if (!consumer.isAvailable(this.#simNow)) continue;
+      if (!consumer.isAvailable(this.#now)) continue;
       const cx = consumer.walker.x;
       const cy = consumer.walker.y;
       for (const producer of this.#producers) {
-        if (!producer.isAvailable(this.#simNow)) continue;
+        if (!producer.isAvailable(this.#now)) continue;
         const dx = cx - producer.walker.x;
         const dy = cy - producer.walker.y;
         if (dx * dx + dy * dy > radiusSq) continue;
@@ -244,7 +248,7 @@ export class SimulationController {
         this.#trades.push({
           consumer,
           producer,
-          completeAt: this.#simNow + TRADE_FREEZE_MS,
+          completeAt: this.#now + TRADE_FREEZE_MS,
         });
         break;
       }
@@ -252,15 +256,15 @@ export class SimulationController {
   }
 
   #updateAnalytics(): void {
-    const cutoff = this.#simNow - WINDOW_MS;
+    const cutoff = this.#now - WINDOW_MS;
     let kept = 0;
     for (const deal of this.#deals) {
       if (deal.t >= cutoff) this.#deals[kept++] = deal;
     }
     this.#deals.length = kept;
 
-    if (this.#simNow - this.#lastChartMs >= CHART_REFRESH_MS) {
-      this.#lastChartMs = this.#simNow;
+    if (this.#now - this.#lastChartMs >= CHART_REFRESH_MS) {
+      this.#lastChartMs = this.#now;
       let consumerSurplus = 0;
       let producerSurplus = 0;
       for (const deal of this.#deals) {
@@ -272,7 +276,7 @@ export class SimulationController {
     }
 
     let equilibriumChanged = false;
-    while (this.#simNow >= this.#nextEquilibriumBinAt) {
+    while (this.#now >= this.#nextEquilibriumBinAt) {
       const price = this.#calculateEquilibriumPrice();
       this.#equilibriumHistory.push([
         Math.round(this.#nextEquilibriumBinAt / 100) / 10,

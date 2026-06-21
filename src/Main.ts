@@ -51,7 +51,7 @@ const controller = new SimulationController(
   surplusChartElement,
 );
 
-function pushPopulation(): void {
+function setPopulation(): void {
   controller.setPopulation(
     parseInt(consumerCountInput.value),
     parseInt(producerCountInput.value),
@@ -75,7 +75,7 @@ function handleRunPauseClick(): void {
   switch (runState) {
     case "idle":
       document.body.classList.remove("setup");
-      pushPopulation();
+      setPopulation();
       controller.start();
       runState = "running";
       break;
@@ -207,8 +207,8 @@ function smoothBindSlider(
 
 function addAllEventListeners(): void {
   for (const tab of allTabs) tab.addEventListener("click", highlightTab);
-  smoothBindSlider(consumerCountInput, consumerCountText, pushPopulation);
-  smoothBindSlider(producerCountInput, producerCountText, pushPopulation);
+  smoothBindSlider(consumerCountInput, consumerCountText, setPopulation);
+  smoothBindSlider(producerCountInput, producerCountText, setPopulation);
   smoothBindSlider(speedInput, speedText, commitSpeed, formatSpeed);
   runPauseButton.addEventListener("click", handleRunPauseClick);
   clearButton.addEventListener("click", handleClear);
@@ -219,5 +219,5 @@ initAllUserInputs();
 syncSlider(consumerCountInput, consumerCountText);
 syncSlider(producerCountInput, producerCountText);
 applySpeed();
-pushPopulation();
+setPopulation();
 addAllEventListeners();

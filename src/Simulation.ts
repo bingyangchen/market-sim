@@ -68,13 +68,6 @@ class Agent<T extends Individual> {
     this.#trading = false;
     this.walker.frozen = false;
   }
-
-  public reset(): void {
-    this.#trading = false;
-    this.#lockUntil = 0;
-    this.#reactivateAt = 0;
-    this.walker.frozen = false;
-  }
 }
 
 interface ActiveTrade {
@@ -331,7 +324,6 @@ export class SimulationController {
     const pos = this.#spawnPosition();
     agent.walker.x = pos.x;
     agent.walker.y = pos.y;
-    agent.reset();
   }
 
   #syncAgents<T extends Individual>(

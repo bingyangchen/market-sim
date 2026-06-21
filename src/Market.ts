@@ -47,15 +47,15 @@ const NO_DEAL: TradeOutcome = {
 };
 
 export class Market {
-  readonly #equilibrium: number;
+  readonly #averageProducerCost: number;
   #consumers: Consumer[];
   #producer: Producer[];
   #now = 0;
   #referencePrice: number;
 
-  public constructor(initialEquilibrium: number) {
-    this.#equilibrium = initialEquilibrium;
-    this.#referencePrice = initialEquilibrium;
+  public constructor(averageProducerCost: number) {
+    this.#averageProducerCost = averageProducerCost;
+    this.#referencePrice = averageProducerCost;
     this.#consumers = [];
     this.#producer = [];
   }
@@ -182,16 +182,16 @@ export class Market {
     const opening = MathUtils.clamp(
       this.#referencePrice * (1 + OPENING_MARGIN),
       producer.minSellable,
-      this.#equilibrium * 2,
+      this.#averageProducerCost * 2,
     );
     producer.enterMarket(this.#now, opening);
   }
 
   #generatePrice(): number {
     return MathUtils.clamp(
-      MathUtils.normalSample(this.#equilibrium, this.#equilibrium / 2),
+      MathUtils.normalSample(this.#averageProducerCost, this.#averageProducerCost / 2),
       MIN_PRICE,
-      this.#equilibrium * 2,
+      this.#averageProducerCost * 2,
     );
   }
 }

@@ -1,4 +1,4 @@
-import type { NodeInfo } from "./Market";
+import type { NodeInfo } from "./Individual";
 
 const CONSUMER_COLOR = "#4c8bf5";
 const PRODUCER_COLOR = "#de5246";

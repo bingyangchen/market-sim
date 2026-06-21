@@ -1,28 +1,8 @@
-import { Consumer, Producer } from "./Individual";
+import { Consumer, type NodeInfo, Producer, type Role } from "./Individual";
 import { MathUtils } from "./MathUtils";
 
 const OPENING_MARGIN = 0.4;
 const MIN_PRICE = 1;
-
-export type Role = "consumer" | "producer";
-
-export interface ConsumerInfo {
-  role: "consumer";
-  id: number;
-  maxPayable: number;
-  bidPrice: number;
-  active: boolean;
-}
-
-export interface ProducerInfo {
-  role: "producer";
-  id: number;
-  minSellable: number;
-  askPrice: number;
-  active: boolean;
-}
-
-export type NodeInfo = ConsumerInfo | ProducerInfo;
 
 export interface CurvePoint {
   quantity: number;
@@ -124,26 +104,9 @@ export class Market {
   }
 
   public describe(role: Role, id: number): NodeInfo | null {
-    if (role === "consumer") {
-      const consumer = this.#consumers[id];
-      if (consumer === undefined) return null;
-      return {
-        role,
-        id,
-        maxPayable: consumer.maxPayable,
-        bidPrice: consumer.bidPrice,
-        active: consumer.active,
-      };
-    }
-    const producer = this.#producer[id];
-    if (producer === undefined) return null;
-    return {
-      role,
-      id,
-      minSellable: producer.minSellable,
-      askPrice: producer.askPrice,
-      active: producer.active,
-    };
+    const individual =
+      role === "consumer" ? this.#consumers[id] : this.#producer[id];
+    return individual?.describe() ?? null;
   }
 
   public curveData(): CurvePoint[] {

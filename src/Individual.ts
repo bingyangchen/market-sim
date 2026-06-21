@@ -2,10 +2,32 @@ import { MathUtils } from "./MathUtils";
 
 const CONCESSION_MS = 5000;
 
+export type Role = "consumer" | "producer";
+
+export interface ConsumerInfo {
+  role: "consumer";
+  id: number;
+  maxPayable: number;
+  bidPrice: number;
+  active: boolean;
+}
+
+export interface ProducerInfo {
+  role: "producer";
+  id: number;
+  minSellable: number;
+  askPrice: number;
+  active: boolean;
+}
+
+export type NodeInfo = ConsumerInfo | ProducerInfo;
+
 export abstract class Individual {
   public readonly id: number;
   public active = true;
   protected concessionMs = CONCESSION_MS;
+  protected abstract readonly role: Role;
+
   #roundStart = 0;
   #opening = 0;
   #offer = 0;
@@ -39,9 +61,12 @@ export abstract class Individual {
   }
 
   protected abstract get reservation(): number;
+
+  public abstract describe(): NodeInfo;
 }
 
 export class Consumer extends Individual {
+  protected readonly role = "consumer";
   readonly #maxPayable: number;
 
   public constructor(id: number, maxPayable: number) {
@@ -60,9 +85,20 @@ export class Consumer extends Individual {
   protected get reservation(): number {
     return this.#maxPayable;
   }
+
+  public describe(): ConsumerInfo {
+    return {
+      role: this.role,
+      id: this.id,
+      maxPayable: this.maxPayable,
+      bidPrice: this.bidPrice,
+      active: this.active,
+    };
+  }
 }
 
 export class Producer extends Individual {
+  protected readonly role = "producer";
   readonly #minSellable: number;
 
   public constructor(id: number, minSellable: number) {
@@ -80,5 +116,15 @@ export class Producer extends Individual {
 
   protected get reservation(): number {
     return this.#minSellable;
+  }
+
+  public describe(): ProducerInfo {
+    return {
+      role: this.role,
+      id: this.id,
+      minSellable: this.minSellable,
+      askPrice: this.askPrice,
+      active: this.active,
+    };
   }
 }

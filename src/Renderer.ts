@@ -1,4 +1,4 @@
-import type { Role } from "./Market";
+import type { Role } from "./Individual";
 import {
   makeBallSprite,
   makeShadowSprite,

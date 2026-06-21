@@ -1,7 +1,4 @@
 import { Consumer, type NodeInfo, Producer, type Role } from "./Individual";
-import { MathUtils } from "./MathUtils";
-
-const OPENING_MARGIN = 0.4;
 
 export interface CurvePoint {
   quantity: number;
@@ -115,20 +112,10 @@ export class Market {
   }
 
   public activateConsumer(consumer: Consumer): void {
-    const opening = MathUtils.clamp(
-      this.#equilibriumPrice * (1 - OPENING_MARGIN),
-      1,
-      consumer.maxPayable,
-    );
-    consumer.enterMarket(this.#now, opening);
+    consumer.enterMarket(this.#now, this.#equilibriumPrice);
   }
 
   public activateProducer(producer: Producer): void {
-    const opening = MathUtils.clamp(
-      this.#equilibriumPrice * (1 + OPENING_MARGIN),
-      producer.minSellable,
-      this.#averageProducerCost * 2,
-    );
-    producer.enterMarket(this.#now, opening);
+    producer.enterMarket(this.#now, this.#equilibriumPrice);
   }
 }

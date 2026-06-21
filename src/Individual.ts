@@ -1,6 +1,7 @@
 import { MathUtils } from "./MathUtils";
 
 const CONCESSION_MS = 5000;
+const OPENING_MARGIN = 0.4;
 
 export type Role = "consumer" | "producer";
 
@@ -26,11 +27,10 @@ export abstract class Individual {
   public readonly id: number;
   protected averageProducerCost: number;
   public active = true;
-  protected concessionMs = CONCESSION_MS;
   protected abstract readonly role: Role;
 
   #roundStart = 0;
-  #opening = 0;
+  #initailOffer = 0;
   #offer = 0;
 
   public constructor(id: number, averageProducerCost: number) {
@@ -38,31 +38,29 @@ export abstract class Individual {
     this.averageProducerCost = averageProducerCost;
   }
 
-  public enterMarket(now: number, opening: number): void {
+  public enterMarket(now: number, marketPrice: number): void {
     this.active = true;
     this.#roundStart = now;
-    this.#opening = opening;
-    this.#offer = opening;
+    this.#initailOffer = this.determineInitialOffer(marketPrice);
+    this.#offer = this.#initailOffer;
   }
 
   public leaveMarket(): void {
     this.active = false;
   }
 
+  protected abstract determineInitialOffer(marketPrice: number): number;
+
   public updateOffer(now: number): void {
-    const progress = MathUtils.clamp(
-      (now - this.#roundStart) / this.concessionMs,
-      0,
-      1,
-    );
-    this.#offer = this.#opening + (this.reservation - this.#opening) * progress;
+    const progress = MathUtils.clamp((now - this.#roundStart) / CONCESSION_MS, 0, 1);
+    this.#offer = this.#initailOffer + (this.limit - this.#initailOffer) * progress;
   }
 
   protected get offer(): number {
     return this.#offer;
   }
 
-  protected abstract get reservation(): number;
+  protected abstract get limit(): number;
 
   public abstract describe(): NodeInfo;
 
@@ -88,11 +86,15 @@ export class Consumer extends Individual {
     return this.#maxPayable;
   }
 
+  protected determineInitialOffer(marketPrice: number): number {
+    return MathUtils.clamp(marketPrice * (1 - OPENING_MARGIN), 1, this.#maxPayable);
+  }
+
   public get bidPrice(): number {
     return this.offer;
   }
 
-  protected get reservation(): number {
+  protected get limit(): number {
     return this.#maxPayable;
   }
 
@@ -120,11 +122,19 @@ export class Producer extends Individual {
     return this.#minSellable;
   }
 
+  protected determineInitialOffer(marketPrice: number): number {
+    return MathUtils.clamp(
+      marketPrice * (1 + OPENING_MARGIN),
+      this.#minSellable,
+      this.averageProducerCost * 2,
+    );
+  }
+
   public get askPrice(): number {
     return this.offer;
   }
 
-  protected get reservation(): number {
+  protected get limit(): number {
     return this.#minSellable;
   }
 

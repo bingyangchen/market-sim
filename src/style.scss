@@ -55,7 +55,7 @@ body {
   border-left: 1px solid $hairline;
 }
 
-#market-eq-chart {
+#market-equilibrium-chart {
   width: 100%;
   height: calc(40% - 25px);
 }
@@ -324,7 +324,7 @@ button {
 
 body.setup {
   #animation-field,
-  #market-eq-chart,
+  #market-equilibrium-chart,
   .tab-container,
   #surplus-chart,
   #demand-supply-chart {

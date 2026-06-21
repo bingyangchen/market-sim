@@ -20,7 +20,10 @@ function requireElement<T extends HTMLElement>(
 }
 
 const canvas = requireElement("animation-field", HTMLCanvasElement);
-const equilibriumChartElement = requireElement("market-eq-chart", HTMLDivElement);
+const equilibriumChartElement = requireElement(
+  "market-equilibrium-chart",
+  HTMLDivElement,
+);
 const curveChartElement = requireElement("demand-supply-chart", HTMLDivElement);
 const surplusChartElement = requireElement("surplus-chart", HTMLDivElement);
 const runPauseButton = requireElement("run-pause-btn", HTMLButtonElement);

@@ -10,15 +10,15 @@ import { NODE_RADIUS, NODE_SIZE } from "./NodeSprites";
 import { type AgentView, CanvasRenderer } from "./Renderer";
 import { Walker } from "./Walker";
 
-const INITIAL_EQUILIBRIUM = 100;
+const AVERAGE_PRODUCER_COST = 100;
 const MAX_FRAME_MS = 50;
 const TRADE_PAUSE_MS = 600;
 const ENCOUNTER_LOCK_MS = 900;
 const COOLDOWN_MS = 4000;
-const ENCOUNTER_RADIUS = NODE_SIZE * 1.3;
 const WINDOW_MS = 5000;
 const CHART_REFRESH_MS = 200;
-const EQ_HISTORY_MAX = 600;
+const ENCOUNTER_RADIUS = NODE_SIZE * 1.3;
+const EQUILIBRIUM_HISTORY_MAX = 600;
 
 type EquilibriumPoint = [seconds: number, price: number | null];
 
@@ -70,17 +70,17 @@ export class SimulationController {
   #simNow = 0;
   #lastFrameMs: number | null = null;
   #lastChartMs = 0;
-  #nextEqBinAt = WINDOW_MS;
+  #nextEquilibriumBinAt = WINDOW_MS;
   #hoverRaf = 0;
 
   public constructor(elements: SimulationElements) {
-    this.#market = new Market(INITIAL_EQUILIBRIUM);
+    this.#market = new Market(AVERAGE_PRODUCER_COST);
     this.#renderer = new CanvasRenderer(elements.canvas);
     this.#canvas = elements.canvas;
     this.#tooltip = new BallTooltip();
     this.#equilibriumChart = new EquilibriumHistoryLineChart(
       elements.equilibriumChart,
-      INITIAL_EQUILIBRIUM,
+      AVERAGE_PRODUCER_COST,
     );
     this.#curveChart = new SupplyDemandCurve(elements.curveChart);
     this.#surplusChart = new SurplusBarChart(elements.surplusChart);
@@ -108,7 +108,7 @@ export class SimulationController {
     this.#equilibriumHistory.length = 0;
     this.#simNow = 0;
     this.#lastChartMs = 0;
-    this.#nextEqBinAt = WINDOW_MS;
+    this.#nextEquilibriumBinAt = WINDOW_MS;
     this.#lastFrameMs = null;
     this.#running = true;
     this.#rafId = requestAnimationFrame(this.#frame);
@@ -256,19 +256,22 @@ export class SimulationController {
       this.#curveChart.render(this.#market.curveData());
     }
 
-    let eqChanged = false;
-    while (this.#simNow >= this.#nextEqBinAt) {
+    let equilibriumChanged = false;
+    while (this.#simNow >= this.#nextEquilibriumBinAt) {
       const price =
         this.#binPrices.length > 0 ? MathUtils.median(this.#binPrices) : null;
-      this.#equilibriumHistory.push([Math.round(this.#nextEqBinAt / 100) / 10, price]);
-      if (this.#equilibriumHistory.length > EQ_HISTORY_MAX) {
+      this.#equilibriumHistory.push([
+        Math.round(this.#nextEquilibriumBinAt / 100) / 10,
+        price,
+      ]);
+      if (this.#equilibriumHistory.length > EQUILIBRIUM_HISTORY_MAX) {
         this.#equilibriumHistory.shift();
       }
       this.#binPrices.length = 0;
-      this.#nextEqBinAt += WINDOW_MS;
-      eqChanged = true;
+      this.#nextEquilibriumBinAt += WINDOW_MS;
+      equilibriumChanged = true;
     }
-    if (eqChanged) this.#equilibriumChart.render(this.#equilibriumHistory);
+    if (equilibriumChanged) this.#equilibriumChart.render(this.#equilibriumHistory);
   }
 
   #referencePrice(): number {
@@ -277,7 +280,7 @@ export class SimulationController {
       const price = this.#equilibriumHistory[i][1];
       if (price !== null) return price;
     }
-    return INITIAL_EQUILIBRIUM;
+    return AVERAGE_PRODUCER_COST;
   }
 
   #render(now: number): void {

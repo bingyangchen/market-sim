@@ -98,7 +98,10 @@ function vGradient(top: string, bottom: string) {
   ]);
 }
 
-const EQ_AREA_FILL = vGradient("rgba(123,104,238,0.20)", "rgba(123,104,238,0.01)");
+const EQUILIBRIUM_AREA_FILL = vGradient(
+  "rgba(123,104,238,0.20)",
+  "rgba(123,104,238,0.01)",
+);
 const CONSUMER_BAR_FILL = vGradient("rgba(76,139,245,1)", "rgba(76,139,245,0.5)");
 const PRODUCER_BAR_FILL = vGradient("rgba(222,82,70,1)", "rgba(222,82,70,0.5)");
 
@@ -198,7 +201,7 @@ export class EquilibriumHistoryLineChart extends Chart {
           connectNulls: false,
           lineStyle: { width: 2.4, color: PRICE },
           itemStyle: { color: PRICE },
-          areaStyle: { color: EQ_AREA_FILL },
+          areaStyle: { color: EQUILIBRIUM_AREA_FILL },
           emphasis: { disabled: true },
           markLine: {
             silent: true,

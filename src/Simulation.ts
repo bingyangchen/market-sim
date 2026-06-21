@@ -3,6 +3,7 @@ import {
   SupplyDemandCurve,
   SurplusBarChart,
 } from "./Charts";
+import type { Consumer, Individual, Producer } from "./Individual";
 import { Market } from "./Market";
 import { MathUtils } from "./MathUtils";
 import { NodeInspector } from "./NodeInspector";
@@ -22,7 +23,8 @@ const EQUILIBRIUM_HISTORY_MAX = 600;
 
 type EquilibriumPoint = [seconds: number, price: number | null];
 
-interface AgentRuntime {
+interface AgentRuntime<T extends Individual> {
+  individual: T;
   walker: Walker;
   trading: boolean;
   reactivateAt: number;
@@ -30,8 +32,8 @@ interface AgentRuntime {
 }
 
 interface ActiveTrade {
-  consumerId: number;
-  producerId: number;
+  consumer: AgentRuntime<Consumer>;
+  producer: AgentRuntime<Producer>;
   resolveAt: number;
 }
 
@@ -56,8 +58,8 @@ export class SimulationController {
   readonly #curveChart: SupplyDemandCurve;
   readonly #surplusChart: SurplusBarChart;
 
-  readonly #consumers: AgentRuntime[] = [];
-  readonly #producers: AgentRuntime[] = [];
+  readonly #consumers: AgentRuntime<Consumer>[] = [];
+  readonly #producers: AgentRuntime<Producer>[] = [];
   readonly #trades: ActiveTrade[] = [];
   readonly #deals: DealRecord[] = [];
   readonly #binPrices: number[] = [];
@@ -85,10 +87,13 @@ export class SimulationController {
   }
 
   public setPopulation(consumerCount: number, producerCount: number): void {
-    this.#market.setPopulation(consumerCount, producerCount);
+    const { consumers, producers } = this.#market.setPopulation(
+      consumerCount,
+      producerCount,
+    );
     this.#trades.length = 0;
-    this.#resizeRuntime(this.#consumers, consumerCount);
-    this.#resizeRuntime(this.#producers, producerCount);
+    this.#syncRuntime(this.#consumers, consumers);
+    this.#syncRuntime(this.#producers, producers);
   }
 
   public set speed(multiplier: number) {
@@ -148,17 +153,15 @@ export class SimulationController {
   }
 
   #processReactivations(): void {
-    for (let id = 0; id < this.#consumers.length; id++) {
-      const runtime = this.#consumers[id];
+    for (const runtime of this.#consumers) {
       if (runtime.reactivateAt !== 0 && this.#simNow >= runtime.reactivateAt) {
-        this.#market.replenishConsumer(id);
+        this.#market.replenishConsumer(runtime.individual);
         runtime.reactivateAt = 0;
       }
     }
-    for (let id = 0; id < this.#producers.length; id++) {
-      const runtime = this.#producers[id];
+    for (const runtime of this.#producers) {
       if (runtime.reactivateAt !== 0 && this.#simNow >= runtime.reactivateAt) {
-        this.#market.replenishProducer(id);
+        this.#market.replenishProducer(runtime.individual);
         runtime.reactivateAt = 0;
       }
     }
@@ -171,11 +174,11 @@ export class SimulationController {
         this.#trades[kept++] = trade;
         continue;
       }
-      const consumer = this.#consumers[trade.consumerId];
-      const producer = this.#producers[trade.producerId];
-      if (consumer === undefined || producer === undefined) continue;
-
-      const outcome = this.#market.attemptTrade(trade.consumerId, trade.producerId);
+      const { consumer, producer } = trade;
+      const outcome = this.#market.attemptTrade(
+        consumer.individual,
+        producer.individual,
+      );
       this.#release(consumer);
       this.#release(producer);
       if (outcome.dealt) {
@@ -192,7 +195,7 @@ export class SimulationController {
     this.#trades.length = kept;
   }
 
-  #release(runtime: AgentRuntime): void {
+  #release(runtime: AgentRuntime<Individual>): void {
     runtime.trading = false;
     runtime.walker.frozen = false;
     runtime.lockUntil = this.#simNow + ENCOUNTER_LOCK_MS;
@@ -200,22 +203,20 @@ export class SimulationController {
 
   #detectEncounters(): void {
     const radiusSq = ENCOUNTER_RADIUS * ENCOUNTER_RADIUS;
-    for (let cid = 0; cid < this.#consumers.length; cid++) {
-      const consumer = this.#consumers[cid];
-      if (!this.#available(consumer) || !this.#market.isConsumerActive(cid)) continue;
+    for (const consumer of this.#consumers) {
+      if (!this.#available(consumer) || !consumer.individual.active) continue;
       const cx = consumer.walker.x;
       const cy = consumer.walker.y;
-      for (let sid = 0; sid < this.#producers.length; sid++) {
-        const producer = this.#producers[sid];
-        if (!this.#available(producer) || !this.#market.isProducerActive(sid)) continue;
+      for (const producer of this.#producers) {
+        if (!this.#available(producer) || !producer.individual.active) continue;
         const dx = cx - producer.walker.x;
         const dy = cy - producer.walker.y;
         if (dx * dx + dy * dy > radiusSq) continue;
         this.#freeze(consumer);
         this.#freeze(producer);
         this.#trades.push({
-          consumerId: cid,
-          producerId: sid,
+          consumer,
+          producer,
           resolveAt: this.#simNow + TRADE_PAUSE_MS,
         });
         break;
@@ -223,11 +224,11 @@ export class SimulationController {
     }
   }
 
-  #available(runtime: AgentRuntime): boolean {
+  #available(runtime: AgentRuntime<Individual>): boolean {
     return !runtime.trading && this.#simNow >= runtime.lockUntil;
   }
 
-  #freeze(runtime: AgentRuntime): void {
+  #freeze(runtime: AgentRuntime<Individual>): void {
     runtime.trading = true;
     runtime.walker.frozen = true;
   }
@@ -275,17 +276,17 @@ export class SimulationController {
 
   #render(now: number): void {
     this.#renderer.draw(
-      this.#toViews(this.#consumers, (id) => this.#market.isConsumerActive(id)),
-      this.#toViews(this.#producers, (id) => this.#market.isProducerActive(id)),
+      this.#toViews(this.#consumers),
+      this.#toViews(this.#producers),
       now,
     );
   }
 
-  #toViews(runtimes: AgentRuntime[], isActive: (id: number) => boolean): AgentView[] {
-    return runtimes.map((runtime, id) => ({
+  #toViews(runtimes: readonly AgentRuntime<Individual>[]): AgentView[] {
+    return runtimes.map((runtime) => ({
       x: runtime.walker.x,
       y: runtime.walker.y,
-      active: isActive(id),
+      active: runtime.individual.active,
       trading: runtime.trading,
     }));
   }
@@ -295,7 +296,7 @@ export class SimulationController {
     for (const runtime of this.#producers) this.#placeWalker(runtime);
   }
 
-  #placeWalker(runtime: AgentRuntime): void {
+  #placeWalker(runtime: AgentRuntime<Individual>): void {
     const pos = this.#spawnPosition();
     runtime.walker.x = pos.x;
     runtime.walker.y = pos.y;
@@ -305,17 +306,23 @@ export class SimulationController {
     runtime.reactivateAt = 0;
   }
 
-  #resizeRuntime(runtimes: AgentRuntime[], count: number): void {
-    while (runtimes.length < count) {
+  #syncRuntime<T extends Individual>(
+    runtimes: AgentRuntime<T>[],
+    individuals: readonly T[],
+  ): void {
+    while (runtimes.length < individuals.length) {
       const pos = this.#spawnPosition();
       runtimes.push({
+        individual: individuals[runtimes.length],
         walker: new Walker(pos.x, pos.y),
         trading: false,
         reactivateAt: 0,
         lockUntil: 0,
       });
     }
-    if (runtimes.length > count) runtimes.length = count;
+    if (runtimes.length > individuals.length) {
+      runtimes.length = individuals.length;
+    }
     for (const runtime of runtimes) {
       runtime.trading = false;
       runtime.walker.frozen = false;

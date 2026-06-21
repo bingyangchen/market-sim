@@ -26,10 +26,15 @@ const NO_DEAL: TradeOutcome = {
   producerSurplus: 0,
 };
 
+export interface Population {
+  consumers: readonly Consumer[];
+  producers: readonly Producer[];
+}
+
 export class Market {
   readonly #averageProducerCost: number;
   #consumers: Consumer[];
-  #producer: Producer[];
+  #producers: Producer[];
   #now = 0;
   #equilibriumPrice: number;
 
@@ -37,22 +42,23 @@ export class Market {
     this.#averageProducerCost = averageProducerCost;
     this.#equilibriumPrice = averageProducerCost;
     this.#consumers = [];
-    this.#producer = [];
+    this.#producers = [];
   }
 
-  public setPopulation(consumerCount: number, producerCount: number): void {
+  public setPopulation(consumerCount: number, producerCount: number): Population {
     while (this.#consumers.length < consumerCount) {
       const consumer = new Consumer(this.#consumers.length, this.#generatePrice());
       this.#enterConsumer(consumer);
       this.#consumers.push(consumer);
     }
     this.#consumers.length = consumerCount;
-    while (this.#producer.length < producerCount) {
-      const producer = new Producer(this.#producer.length, this.#generatePrice());
+    while (this.#producers.length < producerCount) {
+      const producer = new Producer(this.#producers.length, this.#generatePrice());
       this.#enterProducer(producer);
-      this.#producer.push(producer);
+      this.#producers.push(producer);
     }
-    this.#producer.length = producerCount;
+    this.#producers.length = producerCount;
+    return { consumers: [...this.#consumers], producers: [...this.#producers] };
   }
 
   public tick(now: number, equilibriumPrice: number | null): void {
@@ -61,24 +67,12 @@ export class Market {
     for (const consumer of this.#consumers) {
       if (consumer.active) consumer.updateOffer(now);
     }
-    for (const producer of this.#producer) {
+    for (const producer of this.#producers) {
       if (producer.active) producer.updateOffer(now);
     }
   }
 
-  public isConsumerActive(id: number): boolean {
-    return id >= 0 && id < this.#consumers.length && this.#consumers[id].active;
-  }
-
-  public isProducerActive(id: number): boolean {
-    return id >= 0 && id < this.#producer.length && this.#producer[id].active;
-  }
-
-  public attemptTrade(consumerId: number, producerId: number): TradeOutcome {
-    const consumer = this.#consumers[consumerId];
-    const producer = this.#producer[producerId];
-    if (consumer === undefined || producer === undefined) return NO_DEAL;
-
+  public attemptTrade(consumer: Consumer, producer: Producer): TradeOutcome {
     if (consumer.bidPrice < producer.askPrice) return NO_DEAL;
 
     const price = (consumer.bidPrice + producer.askPrice) / 2;
@@ -93,25 +87,22 @@ export class Market {
     return outcome;
   }
 
-  public replenishConsumer(id: number): void {
-    const consumer = this.#consumers[id];
-    if (consumer !== undefined) this.#enterConsumer(consumer);
+  public replenishConsumer(consumer: Consumer): void {
+    this.#enterConsumer(consumer);
   }
 
-  public replenishProducer(id: number): void {
-    const producer = this.#producer[id];
-    if (producer !== undefined) this.#enterProducer(producer);
+  public replenishProducer(producer: Producer): void {
+    this.#enterProducer(producer);
   }
 
   public describe(role: Role, id: number): NodeInfo | null {
-    const individual =
-      role === "consumer" ? this.#consumers[id] : this.#producer[id];
+    const individual = role === "consumer" ? this.#consumers[id] : this.#producers[id];
     return individual?.describe() ?? null;
   }
 
   public curveData(): CurvePoint[] {
     const activeConsumers = this.#consumers.filter((c) => c.active);
-    const activeProducers = this.#producer.filter((s) => s.active);
+    const activeProducers = this.#producers.filter((s) => s.active);
     const bids = activeConsumers.map((c) => c.bidPrice).sort((a, b) => b - a);
     const asks = activeProducers.map((s) => s.askPrice).sort((a, b) => a - b);
     const payables = activeConsumers.map((c) => c.maxPayable).sort((a, b) => b - a);

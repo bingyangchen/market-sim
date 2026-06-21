@@ -135,7 +135,7 @@ export class SimulationController {
       consumerCount,
       producerCount,
     );
-    this.#trades.length = 0;
+    this.#pruneTrades(consumers, producers);
     this.#syncRuntime(this.#consumers, consumers);
     this.#syncRuntime(this.#producers, producers);
   }
@@ -347,7 +347,23 @@ export class SimulationController {
     if (runtimes.length > individuals.length) {
       runtimes.length = individuals.length;
     }
-    for (const runtime of runtimes) runtime.endTrade();
+  }
+
+  #pruneTrades(consumers: readonly Consumer[], producers: readonly Producer[]): void {
+    const consumerSurvivors = new Set<Consumer>(consumers);
+    const producerSurvivors = new Set<Producer>(producers);
+    let kept = 0;
+    for (const trade of this.#trades) {
+      const consumerStays = consumerSurvivors.has(trade.consumer.individual);
+      const producerStays = producerSurvivors.has(trade.producer.individual);
+      if (consumerStays && producerStays) {
+        this.#trades[kept++] = trade;
+        continue;
+      }
+      if (consumerStays) trade.consumer.endTrade();
+      if (producerStays) trade.producer.endTrade();
+    }
+    this.#trades.length = kept;
   }
 
   #spawnPosition(): { x: number; y: number } {

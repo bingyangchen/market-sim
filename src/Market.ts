@@ -1,4 +1,5 @@
 import { Consumer, type NodeInfo, Producer, type Role } from "./Individual";
+import { MathUtils } from "./MathUtils";
 
 export interface CurvePoint {
   quantity: number;
@@ -86,7 +87,14 @@ export class Market {
   public trade(consumer: Consumer, producer: Producer): TradeOutcome {
     if (consumer.bidPrice < producer.askPrice) return NO_DEAL;
 
-    const price = (consumer.bidPrice + producer.askPrice) / 2;
+    const bid = consumer.bidPrice;
+    const ask = producer.askPrice;
+    const spread = bid - ask;
+    const price = MathUtils.clamp(
+      MathUtils.normalSample(this.#equilibriumPrice, spread / 6),
+      ask,
+      bid,
+    );
     return {
       dealt: true,
       price,

@@ -109,16 +109,25 @@ export class Market {
   }
 
   public curveData(): CurvePoint[] {
-    const activeConsumers = this.#consumers.filter((c) => c.active);
-    const activeProducers = this.#producers.filter((s) => s.active);
-    const bids = activeConsumers.map((c) => c.bidPrice).sort((a, b) => b - a);
-    const asks = activeProducers.map((s) => s.askPrice).sort((a, b) => a - b);
-    const payables = activeConsumers.map((c) => c.maxPayable).sort((a, b) => b - a);
-    const sellables = activeProducers.map((s) => s.minSellable).sort((a, b) => a - b);
+    const bids = this.#consumers
+      .filter((c) => c.active)
+      .map((c) => c.bidPrice)
+      .sort((a, b) => b - a);
+    const asks = this.#producers
+      .filter((s) => s.active)
+      .map((s) => s.askPrice)
+      .sort((a, b) => a - b);
+    const payables = this.#consumers.map((c) => c.maxPayable).sort((a, b) => b - a);
+    const sellables = this.#producers.map((s) => s.minSellable).sort((a, b) => a - b);
     const at = (values: number[], index: number): number | null =>
       index < values.length ? values[index] : null;
     const points: CurvePoint[] = [];
-    const quantityCount = Math.max(bids.length, asks.length);
+    const quantityCount = Math.max(
+      bids.length,
+      asks.length,
+      payables.length,
+      sellables.length,
+    );
     for (let i = 0; i < quantityCount; i++) {
       points.push({
         quantity: i,

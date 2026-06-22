@@ -1,7 +1,6 @@
 import type { NodeInfo } from "./Individual";
+import { CONSUMER_COLOR, PRODUCER_COLOR } from "./Palette";
 
-const CONSUMER_COLOR = "#4c8bf5";
-const PRODUCER_COLOR = "#de5246";
 const CURSOR_OFFSET = 14;
 
 export class BallTooltip {

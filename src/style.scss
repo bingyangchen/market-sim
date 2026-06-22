@@ -15,6 +15,7 @@ $consumer: #4c8bf5;
 $producer: #de5246;
 $neutral: #6b7686;
 $surface: #ffffff;
+$tab-bar-height: 36px;
 
 *,
 *::after,
@@ -57,7 +58,7 @@ body {
 
 #market-equilibrium-chart {
   width: 100%;
-  height: calc(40% - 25px);
+  height: calc(40% - #{$tab-bar-height});
 }
 
 #surplus-chart,
@@ -221,20 +222,20 @@ button {
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: 25px;
+  height: $tab-bar-height;
 }
 
 .tabs {
   display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 8px;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
   background: #f1f3f6;
 }
 
 .tab {
-  padding: 3px 16px;
-  font-size: 12px;
+  padding: 6px 22px;
+  font-size: 13px;
   color: $muted;
   border-radius: 6px;
   cursor: pointer;

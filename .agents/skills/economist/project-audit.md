@@ -32,7 +32,7 @@ Verdicts:
 |-------|-------------------|----------------------|-------------|
 | Institution type | Named: Walrasian, double auction, posted offer, search, etc. | Random spatial encounters (proximity collisions) with deal/fail cooldowns; single pass per meeting | **Stylized** bilateral search; **not** perfect competition or Walrasian clearing. (The old "2-phase" matching no longer exists.) |
 | Matching | Often price priority, core stability, or optimal assignment | First in-range producer met during a random walk | No price priority; efficiency claims must stay conditional on the search process |
-| Pricing rule | Competitive price, auction rule, or bargaining solution | Midpoint of bid and ask | Nash split-the-difference **bargaining**; not marginal competitive price |
+| Pricing rule | Competitive price, auction rule, or bargaining solution | `clamp(N(running median price, spread/6), ask, bid)` — price drawn around the prevailing market price, **not** the pair midpoint | **No longer Nash split-the-difference.** Each deal is anchored to a market-wide price and clamped to `[ask, bid]` for individual rationality; assess whether anchoring deal price to the running median (a law-of-one-price pull) is the intended mechanism vs. local bargaining |
 | Quantity | Market clearing Q* at intersection (competitive benchmark) | Realized matches ≤ potential from schedules | Gap is expected under frictions; **do not** call realized Q "equilibrium quantity" without qualification |
 
 ---
@@ -44,7 +44,7 @@ Verdicts:
 | CS | Σ(v − p) over trades | `maxPayable − transactionPrice` | Standard **if** reservation values are correct |
 | PS | Σ(p − c) over trades | `transactionPrice − minSellable` | Standard **if** costs are correct |
 | Unrealized gains | DWL from unmet bid≥ask pairs | Not computed | Consider reporting lost gains from trade for honesty |
-| Surplus split comparative static | Short side captures more rent **under stated pricing rule** | README attributes the split to search congestion (the crowded side waits longer, concedes deeper, accepts worse prices) — **not** price competition | Direction plausible under the midpoint rule; mechanism is a search-congestion effect, confounded by random matching and concession timing |
+| Surplus split comparative static | Short side captures more rent **under stated pricing rule** | README attributes the split to search congestion (the crowded side waits longer, concedes deeper, accepts worse prices) — **not** price competition | **Re-examine under the market-anchored price.** Because every deal is pulled toward the running median rather than the pair midpoint, the "crowded side accepts worse prices" channel weakens; the split now depends on which agents clear and where the median sits, confounded by random matching and concession timing |
 
 ---
 

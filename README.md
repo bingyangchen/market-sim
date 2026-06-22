@@ -8,11 +8,11 @@ deals. You watch a price emerge over time and compare consumer vs. producer
 surplus as you change how many buyers and sellers are in the market.
 
 > **What this is (and isn't).** This is a **search-and-bargaining** market:
-> agents meet randomly and split the difference on price. It is **not** Walrasian
-> market clearing or perfect competition. The "Market Equilibrium" chart plots
-> the *realized median transaction price*, and the dashed line on it is the
-> *theoretical competitive equilibrium* `P*` shown only as a benchmark — the two
-> need not coincide. See [Caveats](#caveats).
+> agents meet randomly and settle on a price drawn around the prevailing market
+> price. It is **not** Walrasian market clearing or perfect competition. The
+> "Market Equilibrium" chart plots the *realized median transaction price*, and
+> the dashed line on it is the *theoretical competitive equilibrium* `P*` shown
+> only as a benchmark — the two need not coincide. See [Caveats](#caveats).
 
 ## Mechanism
 
@@ -55,9 +55,17 @@ surplus as you change how many buyers and sellers are in the market.
 
 * Agents move randomly. When a buyer and a seller come within `ENCOUNTER_RADIUS`,
   they pair up and freeze briefly.
-* A deal happens **iff `bid ≥ ask`**. The transaction price is the **midpoint**
-  `(bid + ask) / 2` — i.e. *split-the-difference* bargaining. Because the deal
-  condition reduces to `WTP ≥ WTA`, only mutually beneficial trades ever execute.
+* A deal happens **iff `bid ≥ ask`**. Because that condition reduces to
+  `WTP ≥ WTA`, only mutually beneficial trades ever execute. The transaction
+  price is **drawn toward the prevailing market price**, not the pair's own
+  midpoint: it is a sample from a normal distribution centered on the current
+  market price (the running median of recent deals, seeded at `P*`) with standard
+  deviation `spread / 6` (where `spread = bid − ask`), then **clamped to
+  `[ask, bid]`**. The clamp enforces individual rationality — neither side ever
+  transacts past its reservation value — and when the market price sits outside
+  `[ask, bid]` the price pins to the nearer offer. This **anchors every deal to a
+  single market-wide price** (tightening price convergence) and lets wider-apart
+  pairs scatter more, rather than splitting each pair's surplus down the middle.
 * After a **successful** deal both parties leave the market for a cooldown
   (`DEAL_COOLDOWN_MS`), then re-enter with fresh offers. After a **failed**
   meeting each party blacklists the other (entries expire after
@@ -70,7 +78,7 @@ surplus as you change how many buyers and sellers are in the market.
 * **Market Equilibrium** — the median transaction price over time (solid line),
   with a dashed reference line at the theoretical competitive equilibrium `P*`.
   The gap between the two is the combined effect of search frictions and the
-  midpoint pricing rule.
+  market-anchored (rather than competitive) pricing rule.
 * **Surplus** — consumer surplus `Σ(WTP − price)` and producer surplus
   `Σ(price − WTA)` summed over deals in a recent time window.
 * **Curve** — the live `bid`/`ask` offers (solid) together with the latent
@@ -92,12 +100,13 @@ surplus as you change how many buyers and sellers are in the market.
 
 ## Caveats
 
-* This is a **decentralized search market with bilateral split-the-difference
-  bargaining** — not Walrasian clearing, not perfect competition, not a double
-  auction.
+* This is a **decentralized search market** where each bilateral deal price is
+  drawn around the prevailing market price and clamped to the pair's `[ask, bid]`
+  band — not Walrasian clearing, not perfect competition, not a double auction,
+  and **not** within-pair split-the-difference bargaining.
 * The "Market Equilibrium" series is a **realized median price**, not a
-  market-clearing price, and it is **self-referential** (agents anchor their
-  offers to it).
+  market-clearing price, and it is **self-referential**: agents anchor their
+  offers to it, and each transaction price is itself drawn around it.
 * Concession is a **mechanical, time-based heuristic** within a single market
   visit. There is **no cross-round learning** and no rational/Bayesian updating.
 

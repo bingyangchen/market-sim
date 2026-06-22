@@ -1,10 +1,11 @@
 import { SimulationController } from "./Simulation";
+import { smoothBindSlider, syncSlider } from "./SliderControl";
 
-const REFERENCE_PAUSE_TIME = 100;
-const MIN_PAUSE_TIME = 10;
-const MAX_PAUSE_TIME = 200;
 const SPEED_SCALE = 100;
-const SLIDER_TWEEN_MS = 150;
+const MIN_SPEED_MULTIPLIER = 0.5;
+const MAX_SPEED_MULTIPLIER = 10;
+const DEFAULT_SPEED_MULTIPLIER = 1;
+const SPEED_STEP_MULTIPLIER = 0.05;
 
 type RunState = "idle" | "running" | "paused";
 
@@ -131,78 +132,10 @@ function initAllUserInputs(): void {
   producerCountInput.step = "1";
   producerCountInput.value = "100";
 
-  speedInput.min = String((REFERENCE_PAUSE_TIME / MAX_PAUSE_TIME) * SPEED_SCALE);
-  speedInput.max = String((REFERENCE_PAUSE_TIME / MIN_PAUSE_TIME) * SPEED_SCALE);
-  speedInput.step = "5";
-  speedInput.value = String(SPEED_SCALE);
-}
-
-function syncSlider(
-  input: HTMLInputElement,
-  text: HTMLElement,
-  format: (value: number) => string = String,
-): void {
-  text.textContent = format(Number(input.value));
-  const min = Number(input.min);
-  const max = Number(input.max);
-  const pct = max > min ? ((Number(input.value) - min) / (max - min)) * 100 : 0;
-  input.style.setProperty("--pct", `${pct}%`);
-}
-
-function smoothBindSlider(
-  input: HTMLInputElement,
-  text: HTMLElement,
-  onChange?: (value: number) => void,
-  format?: (value: number) => string,
-): void {
-  let dragging = false;
-  let displayValue = Number(input.value);
-  let tweenRaf = 0;
-
-  const render = (value: number): void => {
-    input.value = String(value);
-    syncSlider(input, text, format);
-    displayValue = Number(input.value);
-  };
-
-  const tweenTo = (target: number): void => {
-    cancelAnimationFrame(tweenRaf);
-    const from = displayValue;
-    onChange?.(target);
-    if (from === target) {
-      render(target);
-      return;
-    }
-    const startTime = performance.now();
-    const stepFrame = (now: number): void => {
-      const t = Math.min((now - startTime) / SLIDER_TWEEN_MS, 1);
-      const eased = 1 - Math.pow(1 - t, 3);
-      render(Math.round(from + (target - from) * eased));
-      if (t < 1) tweenRaf = requestAnimationFrame(stepFrame);
-    };
-    tweenRaf = requestAnimationFrame(stepFrame);
-  };
-
-  const endDrag = (): void => {
-    dragging = false;
-  };
-
-  input.addEventListener("pointerdown", endDrag);
-  input.addEventListener("pointermove", (e: PointerEvent) => {
-    if (e.buttons !== 0) dragging = true;
-  });
-  input.addEventListener("pointerup", endDrag);
-  input.addEventListener("pointercancel", endDrag);
-  input.addEventListener("input", () => {
-    const target = Number(input.value);
-    if (dragging) {
-      cancelAnimationFrame(tweenRaf);
-      render(target);
-      onChange?.(target);
-    } else {
-      tweenTo(target);
-    }
-  });
+  speedInput.min = String(MIN_SPEED_MULTIPLIER * SPEED_SCALE);
+  speedInput.max = String(MAX_SPEED_MULTIPLIER * SPEED_SCALE);
+  speedInput.step = String(SPEED_STEP_MULTIPLIER * SPEED_SCALE);
+  speedInput.value = String(DEFAULT_SPEED_MULTIPLIER * SPEED_SCALE);
 }
 
 function addAllEventListeners(): void {

@@ -70,7 +70,6 @@ echarts.registerTheme("marketsim", {
   },
   legend: {
     textStyle: { color: INK_SOFT, fontSize: 11 },
-    icon: "roundRect",
     itemWidth: 12,
     itemHeight: 4,
     itemGap: 14,
@@ -252,7 +251,7 @@ export class SupplyDemandCurve extends Chart {
   protected buildStaticOption(): Option {
     return {
       animation: false,
-      legend: { top: 10, right: 14 },
+      legend: { top: 10, right: 14, itemWidth: 26 },
       grid: { left: 10, right: 18, top: 44, bottom: 30, containLabel: true },
       tooltip: {
         trigger: "axis",

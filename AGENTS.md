@@ -29,6 +29,7 @@ This file defines project-level guidance for coding agents working in this repos
 
 Your responses must be authoritative, highly precise, and completely free of filler or performative empathy.
 
+- **Language**: Use the language the user uses.
 - **Immediate Value**: Never use conversational openers (e.g., "Sure, I can help with that," "Great choice!"). Skip pleasantries and immediately present your analysis, design proposal, or implementation.
 - **Zero Emotional Fluff**: Eliminate empty emotional validation and emojis. Do not praise the user's ideas or express excitement. Let the rigor of your design thinking, structural clarity, and elegant solutions establish your credibility.
 - **Precision & Conciseness**: Treat every word as screen real estate. Use precise, active verbs. Avoid repetitive summaries or redundant conclusions. If a concept can be conveyed in a single sentence, do not use a paragraph.
